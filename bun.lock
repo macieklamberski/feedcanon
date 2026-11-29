@@ -10,12 +10,12 @@
       "devDependencies": {
         "@types/bun": "^1.4.4",
         "@types/http-link-header": "^1.0.7",
-        "feedintel": "github:macieklamberski/urlatlas#d2faf59",
         "feedsmith": "^3.0.1",
         "kvalita": "^1.43.0",
         "ogier": "^1.8.1",
         "trousse": "^3.20.0",
         "tsdown": "0.23.4",
+        "urlatlas": "github:macieklamberski/urlatlas#d2faf59",
         "vitepress": "^2.0.0-alpha.21",
       },
       "peerDependencies": {
@@ -542,8 +542,6 @@
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" }, "optionalPeers": ["picomatch"] }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 
-    "feedintel": ["feedintel@github:macieklamberski/urlatlas#d2faf59", { "hasInstallScript": true }, "macieklamberski-urlatlas-d2faf59", "sha512-DULN7CoEZPJofBvONpR18Bc7NlM3Zx7hyMVdkVOWtpM0OhHhYj2VTG4khsljDgWKcaofc3KXdV1APRv8lBaKBg=="],
-
     "feedsmith": ["feedsmith@3.0.1", "", { "dependencies": { "entities": "^7.0.1", "fast-xml-parser": "~5.11.1" } }, "sha512-P4puSPGXvIcA5wYvJJCap+nbO2tVemZ39fpkx68ZtkbAGtzw4eNJ0BDm8tLb25UWD8yL8j47eDG2uwfzprTiZA=="],
 
     "fflate": ["fflate@0.7.3", "", {}, "sha512-0Zz1jOzJWERhyhsimS54VTqOteCNwRtIlh8isdL0AXLo0g7xNTfTL7oWrkmCnPhZGocKIkWHBistBrrpoNH3aw=="],
@@ -1037,6 +1035,8 @@
     "universalify": ["universalify@2.0.1", "", {}, "sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw=="],
 
     "url-join": ["url-join@5.0.0", "", {}, "sha512-n2huDr9h9yzd6exQVnH/jU5mr+Pfx08LRXXZhkLLetAMESRj+anQsTAh940iMrIetKAmry9coFuZQ2jY8/p3WA=="],
+
+    "urlatlas": ["feedintel@github:macieklamberski/urlatlas#d2faf59", { "hasInstallScript": true }, "macieklamberski-urlatlas-d2faf59", "sha512-DULN7CoEZPJofBvONpR18Bc7NlM3Zx7hyMVdkVOWtpM0OhHhYj2VTG4khsljDgWKcaofc3KXdV1APRv8lBaKBg=="],
 
     "util-deprecate": ["util-deprecate@1.0.2", "", {}, "sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw=="],
 

@@ -1,5 +1,5 @@
-import { blogger, blogspot, getMainFeedUrl, getMainSiteUrl } from 'feedintel'
 import { isHostOf, isSubdomainOf, normalizeUrl, parseUrl } from 'trousse'
+import { blogger, blogspot, getMainFeedUrl, getMainSiteUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
 const platforms = [blogger, blogspot]
@@ -25,7 +25,7 @@ export const bloggerRewrite: Rewrite = {
 
   rewrite: (url) => {
     const cleanedUrl = cleanUrl(url)
-    // The feeds, their legacy paths and their parameters come from feedintel's rows, as do the
+    // The feeds, their legacy paths and their parameters come from urlatlas's rows, as do the
     // host and scheme of any page. A URL is tried as given first, then cleaned, since a row can
     // write what cleaning removes.
     const mainUrl = parseUrl(
