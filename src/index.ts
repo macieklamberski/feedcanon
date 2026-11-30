@@ -11,6 +11,7 @@ import {
   parseUrl,
   resolveFeedScheme,
   resolveUrl,
+  setKey,
   upgradeScheme,
 } from 'trousse'
 import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
@@ -463,7 +464,7 @@ const resolveCanonical = async (
 
     for (const lookupUrl of lookupUrls) {
       if (!Object.hasOwn(existingData, lookupUrl)) {
-        existingData[lookupUrl] = await existsFn(lookupUrl)
+        setKey(existingData, lookupUrl, await existsFn(lookupUrl))
       }
 
       const data = existingData[lookupUrl]
