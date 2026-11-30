@@ -20,7 +20,7 @@ const cleanUrl = (url: URL): URL => {
 
 export const bloggerRewrite: Rewrite = {
   match: (url) => {
-    return isHostOf(url, blogger.hosts.exact) || isSubdomainOf(url, blogspot.hosts.tenants)
+    return isHostOf(url, blogger.hosts.exact) || isSubdomainOf(url, blogspot.hosts.tenant)
   },
 
   rewrite: (url) => {

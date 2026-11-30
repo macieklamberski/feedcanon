@@ -58,7 +58,7 @@
     "ogier": "^1.8.1",
     "trousse": "^3.20.2",
     "tsdown": "0.23.7",
-    "urlatlas": "github:macieklamberski/urlatlas#d2faf59",
+    "urlatlas": "1.0.0-rc.1",
     "vitepress": "^2.0.0-alpha.21"
   }
 }

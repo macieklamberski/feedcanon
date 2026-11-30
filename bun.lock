@@ -15,7 +15,7 @@
         "ogier": "^1.8.1",
         "trousse": "^3.20.2",
         "tsdown": "0.23.7",
-        "urlatlas": "github:macieklamberski/urlatlas#d2faf59",
+        "urlatlas": "1.0.0-rc.1",
         "vitepress": "^2.0.0-alpha.21",
       },
       "peerDependencies": {
@@ -1024,7 +1024,9 @@
 
     "url-join": ["url-join@5.0.0", "", {}, "sha512-n2huDr9h9yzd6exQVnH/jU5mr+Pfx08LRXXZhkLLetAMESRj+anQsTAh940iMrIetKAmry9coFuZQ2jY8/p3WA=="],
 
-    "urlatlas": ["feedintel@github:macieklamberski/urlatlas#d2faf59", { "hasInstallScript": true }, "macieklamberski-urlatlas-d2faf59", "sha512-DULN7CoEZPJofBvONpR18Bc7NlM3Zx7hyMVdkVOWtpM0OhHhYj2VTG4khsljDgWKcaofc3KXdV1APRv8lBaKBg=="],
+    "urlatlas": ["urlatlas@1.0.0-rc.1", "", { "dependencies": { "urlmason": "1.3.0" } }, "sha512-l2u7tYEEZE6qS1nPNQyvOlYoqBwSzpe4ok4PI6MvuLu9vk5/kxLEoe1lsbz7H5NJbvpwXRM3I8nQ7KtMlNt3NQ=="],
+
+    "urlmason": ["urlmason@1.3.0", "", {}, "sha512-ycSe3Mb0JB0FOVEC5Rc4uPAJvLbGS9vP5whgINyl4VVXjJClYqze86f7Rh0QPXu+HHm301Grm4diHQdQXE6Q1g=="],
 
     "util-deprecate": ["util-deprecate@1.0.2", "", {}, "sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw=="],
 
