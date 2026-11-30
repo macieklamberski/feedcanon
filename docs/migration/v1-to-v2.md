@@ -60,7 +60,7 @@ const { findCanonical } = await import('feedcanon')
 
 #### Migration Steps
 1. Replace `require('feedcanon')` and `require('feedcanon/defaults')` with `import`
-2. In CommonJS code that cannot switch to ES modules, use `await import('feedcanon')`. Node.js 20.19, 22.12 and later can also load ES modules with `require()`
+2. In CommonJS code that cannot switch to ES modules, use `await import('feedcanon')`. Node.js 22.12 and later can also load ES modules with `require()`
 
 ### Feedsmith Is a Peer Dependency
 
