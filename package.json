@@ -45,7 +45,7 @@
     "docs:build": "vitepress build docs"
   },
   "dependencies": {
-    "http-link-header": "^1.1.4"
+    "http-link-header": "^2.0.0"
   },
   "peerDependencies": {
     "feedsmith": "^3.1.0"
@@ -57,7 +57,7 @@
     "kvalita": "^1.46.1",
     "ogier": "^1.8.1",
     "trousse": "^3.20.2",
-    "tsdown": "0.23.7",
+    "tsdown": "0.23.8",
     "urlatlas": "1.0.0",
     "vitepress": "^2.0.0-alpha.21"
   }
