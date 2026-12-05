@@ -1,30 +1,39 @@
-import { isHostOf, normalizeUrl } from 'trousse'
+import { isHostOf, normalizeUrl, parseUrl } from 'trousse'
+import { feedburner, getMainFeedUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
-const hosts = ['feeds.feedburner.com', 'feeds2.feedburner.com', 'feedproxy.google.com']
+const platforms = [feedburner]
+
+const cleanUrl = (url: URL): URL => {
+  const normalized = normalizeUrl(url.href, {
+    stripTrailingSlash: true,
+    collapseSlashes: true,
+    stripHash: true,
+    normalizeEncoding: true,
+    normalizeUnicode: true,
+    stripEmptyQuery: true,
+  })
+
+  return parseUrl(normalized) ?? url
+}
 
 export const feedburnerRewrite: Rewrite = {
   match: (url) => {
-    return isHostOf(url, hosts)
+    return isHostOf(url, feedburner.hosts.exact)
   },
 
   rewrite: (url) => {
-    const rewritten = new URL(url)
+    const cleanedUrl = cleanUrl(url)
+    // The older hosts of a feed and the parameters it drops come from urlatlas's rows. A URL is
+    // tried as given first, then cleaned, since a row can write what cleaning removes.
+    const mainUrl = parseUrl(
+      getMainFeedUrl(url.href, platforms) ?? getMainFeedUrl(cleanedUrl.href, platforms),
+    )
 
-    // Normalize domain to feeds.feedburner.com.
-    rewritten.hostname = 'feeds.feedburner.com'
+    if (!mainUrl) {
+      return cleanedUrl
+    }
 
-    // Strip all query params (FeedBurner uses them for tracking only).
-    rewritten.search = ''
-
-    const normalized = normalizeUrl(rewritten.href, {
-      stripTrailingSlash: true,
-      collapseSlashes: true,
-      stripHash: true,
-      normalizeEncoding: true,
-      normalizeUnicode: true,
-    })
-
-    return new URL(normalized)
+    return cleanUrl(mainUrl)
   },
 }

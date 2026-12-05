@@ -3,16 +3,19 @@ import {
   createAcceptHeader,
   feedMimeTypes,
   genericFeedMimeTypes,
+  getOrigin,
   isHttpUrl,
   type NormalizeOptions,
   parseUrl,
   resolveUrl,
+  t,
 } from 'trousse'
+import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
 import { createSignature, isRelation, neutralizeUrls } from './utils.js'
 
 export const defaultNormalizeOptions: NormalizeOptions = {
-  stripProtocol: true,
+  stripScheme: true,
   stripAuthentication: false,
   stripWww: true,
   stripTrailingSlash: true,
@@ -91,20 +94,20 @@ export const defaultFetch: FetchFn = async (url, options) => {
     }
 
     if (redirects.length === maxRedirects) {
-      throw new TypeError(`Too many redirects from ${url}`)
+      throw new TypeError(t(locales.errors.tooManyRedirects, { url }))
     }
 
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
-    const locationUrl = new URL(location, requestUrl)
+    const locationUrl = parseUrl(location, requestUrl)
 
     // A redirect is followed only to another http or https URL, never to data: or file:.
-    if (!isHttpUrl(locationUrl)) {
-      throw new TypeError(`Redirect to a non-HTTP URL from ${url}`)
+    if (!locationUrl || !isHttpUrl(locationUrl)) {
+      throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
     }
 
     // Credentials for one origin never reach another.
-    if (locationUrl.origin !== new URL(requestUrl).origin) {
+    if (locationUrl.origin !== getOrigin(requestUrl)) {
       for (const name of credentialHeaders) {
         headers.delete(name)
       }
@@ -133,11 +136,6 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
     case 'rdf':
       return parsed.feed.atom?.links?.find((link) => link.rel && isRelation(link.rel, 'self'))
   }
-}
-
-const retrieveAlternateLink = (feed: Extract<DefaultParserResult, { format: 'atom' }>['feed']) => {
-  // A link without rel is an alternate link per RFC 4287 §4.2.7.2.
-  return feed.links?.find((link) => isRelation(link.rel ?? 'alternate', 'alternate'))
 }
 
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
@@ -208,7 +206,10 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
           [selfLink, 'href'],
         ])
       } else {
-        const alternateLink = retrieveAlternateLink(parsed.feed)
+        // A link without rel is an alternate link per RFC 4287 §4.2.7.2.
+        const alternateLink = parsed.feed.links?.find((link) => {
+          return isRelation(link.rel ?? 'alternate', 'alternate')
+        })
 
         contentUrl = alternateLink?.href
         signature = createSignature(parsed.feed, [

@@ -1,12 +1,16 @@
 import LinkHeader from 'http-link-header'
 import type { MaybePromise } from 'trousse'
-import { addMissingScheme, parseUrl, stripWww } from 'trousse'
+import { addMissingScheme, decodePercent, isAnyOf, parseUrl, stripWww, trimString } from 'trousse'
 import type { Probe, Rewrite } from './types.js'
 
 export const applyRewrites = (url: string, rewrites: Array<Rewrite>): string => {
-  try {
-    let parsed = new URL(url)
+  let parsed = parseUrl(url)
 
+  if (!parsed) {
+    return url
+  }
+
+  try {
     for (const rewrite of rewrites) {
       if (rewrite.match(parsed)) {
         parsed = rewrite.rewrite(parsed)
@@ -27,11 +31,15 @@ export const applyProbes = async <T>(
   probes: Array<Probe>,
   testCandidate: (url: string) => MaybePromise<T | undefined>,
 ): Promise<T | undefined> => {
+  const parsed = parseUrl(url)
   let candidates: Array<string>
+
+  if (!parsed) {
+    return
+  }
 
   // Only probe errors are swallowed. Errors from testCandidate carry the caller's callbacks.
   try {
-    const parsed = new URL(url)
     // First matching probe wins.
     const probe = probes.find((probe) => probe.match(parsed))
     candidates = probe ? probe.getCandidates(parsed) : []
@@ -51,7 +59,7 @@ export const applyProbes = async <T>(
 // A registered relation name equals its IANA IRI form (RFC 4287 §4.2.7.2) and compares
 // case-insensitively (RFC 8288 §2.1.1).
 export const isRelation = (rel: string, name: string): boolean => {
-  return rel.toLowerCase() === name || rel === `http://www.iana.org/assignments/relation/${name}`
+  return isAnyOf(rel, name) || rel === `http://www.iana.org/assignments/relation/${name}`
 }
 
 const whitespaceRunRegex = /\s{2,}/g
@@ -68,7 +76,7 @@ export const getLinkHeaderSelfUrl = (header: string | null): string | undefined 
     const collapsedHeader = header.replace(whitespaceRunRegex, ' ')
 
     for (const ref of LinkHeader.parse(collapsedHeader).refs) {
-      const target = ref.uri.trim()
+      const target = trimString(ref.uri)
 
       // An empty reference names the response URL itself, which is already matched.
       if (!target) {
@@ -122,13 +130,7 @@ const encodedUrlRegex = /https?%3A%2F%2F[^\s"'<>\\&]*/gi
 // Decoding every encoded URL, own or foreign, is safe: the output only feeds signature comparison,
 // and both copies of a feed get the same treatment.
 const decodeEncodedUrls = (text: string): string => {
-  return text.replace(encodedUrlRegex, (url) => {
-    try {
-      return decodeURIComponent(url)
-    } catch {
-      return url
-    }
-  })
+  return text.replace(encodedUrlRegex, (url) => decodePercent(url))
 }
 
 const neutralizeHost = (url: string): string | undefined => {
