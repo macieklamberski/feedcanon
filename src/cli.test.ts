@@ -36,8 +36,8 @@ describe('run', () => {
     `
   }
 
-  const serve = (pages: Record<string, string>) => {
-    return ((input: RequestInfo | URL) => {
+  const serve = (pages: Record<string, string>): typeof fetch => {
+    const handler = (input: RequestInfo | URL): Promise<Response> => {
       const url = input.toString()
       const body = pages[url]
       const response = new Response(body ?? 'Not Found', { status: body ? 200 : 404 })
@@ -46,7 +46,9 @@ describe('run', () => {
       Object.defineProperty(response, 'url', { value: url })
 
       return Promise.resolve(response)
-    }) as typeof fetch
+    }
+
+    return Object.assign(handler, { preconnect: globalThis.fetch.preconnect })
   }
 
   // Request times vary from run to run, so they are masked.
@@ -260,10 +262,7 @@ describe('run', () => {
       const feed = createFeed('https://example.com/feed')
       fetchSpy.mockImplementation(((input: RequestInfo | URL) => {
         if (input.toString() === 'https://example.com/rss') {
-          const response = new Response(null, {
-            status: 301,
-            headers: { location: 'https://example.com/feed' },
-          })
+          const response = Response.redirect('https://example.com/feed', 301)
 
           return Promise.resolve(response)
         }
@@ -298,7 +297,9 @@ describe('bin', () => {
         '--help',
       ])
 
-      expect(cli.stdout.toString().trim()).toBe(help)
+      const value = cli.stdout.toString().trim()
+
+      expect(value).toBe(help)
       expect(cli.exitCode).toBe(0)
     } finally {
       rmSync(outDir, { recursive: true, force: true })

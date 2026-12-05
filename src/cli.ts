@@ -61,7 +61,7 @@ const formatSummary = (requests: Array<Request>, bytes: number): string => {
   return `${requests.length} ${noun}, ${kilobytes.format(bytes / 1000)}`
 }
 
-export const run = async (args = process.argv.slice(2)) => {
+export const run = async (args = process.argv.slice(2)): Promise<void> => {
   const parseArguments = () => {
     try {
       return parseArgs({ args, options, allowPositionals: true })
