@@ -16,10 +16,12 @@ import {
 } from 'trousse'
 import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
 import type {
+  CompleteData,
   DefaultParserResult,
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
+  SearchPhase,
 } from './types.js'
 import { applyProbes, applyRewrites, getLinkHeaderSelfUrl } from './utils.js'
 
@@ -39,6 +41,8 @@ type CandidateTest = {
   result: CanonicalResult
   isMoved: boolean
 }
+
+type SearchProgress = Omit<CompleteData, 'inputUrl' | 'url'>
 
 const permanentRedirectStatuses = [301, 308]
 
@@ -69,25 +73,34 @@ export async function findCanonical(
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
   options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
 ): Promise<string | undefined> {
+  const progress: SearchProgress = { fetchCount: 0, matchedUrls: [] }
+  let canonicalUrl: string | undefined
+
   try {
-    const result = await resolveCanonical(inputUrl, options)
+    const result = await resolveCanonical(inputUrl, progress, options)
 
-    if (!result) {
-      return
+    if (result) {
+      if (isPresent(result.data)) {
+        options?.onExists?.({ url: result.url, data: result.data })
+      }
+
+      options?.onCanonical?.({ url: result.url, response: result.response, feed: result.feed })
+      canonicalUrl = result.url
     }
-
-    if (isPresent(result.data)) {
-      options?.onExists?.({ url: result.url, data: result.data })
-    }
-
-    options?.onCanonical?.({ url: result.url, response: result.response, feed: result.feed })
-
-    return result.url
   } catch {}
+
+  try {
+    options?.onComplete?.({ inputUrl, url: canonicalUrl, ...progress })
+  } catch {
+    return
+  }
+
+  return canonicalUrl
 }
 
 const resolveCanonical = async (
   inputUrl: string,
+  progress: SearchProgress,
   // biome-ignore lint/suspicious/noExplicitAny: Same as the findCanonical implementation.
   options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
 ): Promise<CanonicalResult | undefined> => {
@@ -172,6 +185,7 @@ const resolveCanonical = async (
 
   // Redirects in every response the call has received.
   let hopCount = 0
+  let phase: SearchPhase = 'initial'
 
   // Fetch a URL and report it to onFetch. Returns the response only when it is a 2xx.
   const fetchSuccess = async (url: string): Promise<FetchFnResponse | undefined> => {
@@ -181,6 +195,8 @@ const resolveCanonical = async (
     }
 
     let response: FetchFnResponse
+
+    progress.fetchCount += 1
 
     try {
       response = await fetchFn(url)
@@ -193,7 +209,7 @@ const resolveCanonical = async (
       return
     }
 
-    onFetch?.({ url, response })
+    onFetch?.({ url, response, phase })
 
     // A fetchFn that lists no redirects still shows one when the response ended elsewhere.
     let redirectCount = response.redirects?.length ?? 0
@@ -261,18 +277,16 @@ const resolveCanonical = async (
     return
   }
 
-  const matchedUrls: Array<string> = []
-
   // Every match receives initialResponseFeed, since a match serves the same feed, so consumers skip
   // a second parse. A later phase can reach a matched URL again through the fetch cache, so each
   // URL is reported once.
   const reportMatch = (url: string, response: FetchFnResponse): void => {
-    if (matchedUrls.includes(url)) {
+    if (progress.matchedUrls.includes(url)) {
       return
     }
 
-    matchedUrls.push(url)
-    onMatch?.({ url, response, feed: initialResponseFeed })
+    progress.matchedUrls.push(url)
+    onMatch?.({ url, response, feed: initialResponseFeed, phase })
   }
 
   reportMatch(initialRequestUrl, initialResponse)
@@ -677,6 +691,7 @@ const resolveCanonical = async (
   // Phase 3: Validate self URLs.
   // Try each self URL, then its alternate protocol if it fails (e.g., feed:// resolved to https://
   // but only http:// works). This ensures we don't lose a valid self URL due to protocol mismatch.
+  phase = 'selfUrl'
   let candidateSource = initialResult
   const urlsToTry: Array<string> = []
 
@@ -713,6 +728,7 @@ const resolveCanonical = async (
 
   // Phase 4: Apply URL probes.
   // Test alternate URL forms (e.g., WordPress query param -> path conversion).
+  phase = 'probe'
   const probeResult = await applyProbes(candidateSource.url, probes, async (candidateUrl) => {
     // A probe hands over a string of its own making, so it is parsed like any URL a server sent.
     const probeUrl = parseHttpUrl(candidateUrl)
@@ -742,6 +758,7 @@ const resolveCanonical = async (
     // A self URL can adopt the same cleaned URL as a result of its own.
     const isCandidateSource = candidateSource.url === initialResult.url
 
+    phase = 'initial'
     initialResult = await adoptInitialResponse()
 
     if (isPresent(initialResult.data)) {
@@ -829,6 +846,7 @@ const resolveCanonical = async (
   // target the call has not searched from yet is searched in turn, as when the call starts there.
   const searchFrom = async (source: CanonicalResult): Promise<CanonicalResult> => {
     startedUrls.push(source.url)
+    phase = 'candidate'
 
     // Phase 5: Generate Candidates.
     // Include the source so Phase 7 finds the winning URL's place in the tier order.
@@ -892,6 +910,8 @@ const resolveCanonical = async (
     // it. Results verified earlier are not reused: they hold the response of another request,
     // which says nothing about how the URL itself is served.
     const testHttpsUrl = async (url: string): Promise<CanonicalResult | undefined> => {
+      // A moved result searched from below sets its own phases, so each test sets it again.
+      phase = 'httpsUpgrade'
       const httpsTest = await testCandidates([url], source, { isVerifiedReused: false })
 
       if (!httpsTest) {

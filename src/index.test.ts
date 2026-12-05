@@ -6,11 +6,13 @@ import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
 import type {
+  CompleteData,
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
   Probe,
   Rewrite,
+  SearchPhase,
 } from './types.js'
 
 // Stand-in for an injected cleaner (e.g. urlpurify): removes doing_wp_cron.
@@ -18,6 +20,12 @@ const stripWpCron = (url: string): string => {
   const parsed = new URL(url)
   parsed.searchParams.delete('doing_wp_cron')
   return parsed.toString()
+}
+
+// A fetch or match a callback reported, with its phase.
+type PhaseCall = {
+  url: string
+  phase: SearchPhase
 }
 
 const compareStrings = (left: string, right: string): number => {
@@ -4884,6 +4892,81 @@ describe('findCanonical', () => {
         ])
       })
 
+      it('should pass the phase of each fetch from the input URL to the https upgrade', async () => {
+        const value = 'http://www.example.com/feed/'
+        const body = '<feed></feed>'
+        const fetchCalls: Array<PhaseCall> = []
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'http://www.example.com/feed/': { body },
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          onFetch: ({ url, phase }) => {
+            fetchCalls.push({ url, phase })
+          },
+        })
+        const expected: Array<PhaseCall> = [
+          { url: 'http://www.example.com/feed/', phase: 'initial' },
+          { url: 'http://example.com/feed', phase: 'candidate' },
+          { url: 'https://example.com/feed', phase: 'httpsUpgrade' },
+        ]
+
+        await findCanonical(value, options)
+
+        expect(fetchCalls).toEqual(expected)
+      })
+
+      it('should pass the selfUrl phase for a self URL fetch', async () => {
+        const value = 'https://example.com/old'
+        const body = '<feed></feed>'
+        const fetchCalls: Array<PhaseCall> = []
+        const options = toOptions({
+          parser: createMockParser('https://example.com/feed'),
+          fetchFn: createMockFetch({
+            'https://example.com/old': { body },
+            'https://example.com/feed': { body },
+          }),
+          onFetch: ({ url, phase }) => {
+            fetchCalls.push({ url, phase })
+          },
+        })
+        const expected: Array<PhaseCall> = [
+          { url: 'https://example.com/old', phase: 'initial' },
+          { url: 'https://example.com/feed', phase: 'selfUrl' },
+        ]
+
+        await findCanonical(value, options)
+
+        expect(fetchCalls).toEqual(expected)
+      })
+
+      it('should pass the probe phase for a probe fetch', async () => {
+        const value = 'https://example.com/?feed=rss2'
+        const body = '<feed></feed>'
+        const fetchCalls: Array<PhaseCall> = []
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'https://example.com/?feed=rss2': { body },
+            'https://example.com/feed': { body },
+          }),
+          probes: [wordpressProbe],
+          onFetch: ({ url, phase }) => {
+            fetchCalls.push({ url, phase })
+          },
+        })
+        const expected: Array<PhaseCall> = [
+          { url: 'https://example.com/?feed=rss2', phase: 'initial' },
+          { url: 'https://example.com/feed', phase: 'probe' },
+        ]
+
+        await findCanonical(value, options)
+
+        expect(fetchCalls).toEqual(expected)
+      })
+
       it('should return undefined when onFetch throws', async () => {
         const value = 'https://example.com/feed'
         const body = '<feed></feed>'
@@ -5207,7 +5290,34 @@ describe('findCanonical', () => {
           url: value,
           response: { body, url: value, status: 200, headers: new Headers() },
           feed: body,
+          phase: 'initial',
         })
+      })
+
+      it('should pass the phase in which each URL matched', async () => {
+        const value = 'http://www.example.com/feed/'
+        const body = '<feed></feed>'
+        const matchCalls: Array<PhaseCall> = []
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'http://www.example.com/feed/': { body },
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          onMatch: ({ url, phase }) => {
+            matchCalls.push({ url, phase })
+          },
+        })
+        const expected: Array<PhaseCall> = [
+          { url: 'http://www.example.com/feed/', phase: 'initial' },
+          { url: 'http://example.com/feed', phase: 'candidate' },
+          { url: 'https://example.com/feed', phase: 'httpsUpgrade' },
+        ]
+
+        await findCanonical(value, options)
+
+        expect(matchCalls).toEqual(expected)
       })
 
       it('should return undefined when onMatch throws', async () => {
@@ -5734,6 +5844,116 @@ describe('findCanonical', () => {
             'https://example.com/feed': { body },
           }),
           onCanonical: () => {
+            throw new Error('Callback error')
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+      })
+    })
+
+    describe('onComplete', () => {
+      it('should pass the returned URL, fetch count and matched URLs', async () => {
+        const value = 'http://www.example.com/feed/'
+        const body = '<feed></feed>'
+        let completeData: CompleteData | undefined
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'http://www.example.com/feed/': { body },
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          onComplete: (data) => {
+            completeData = data
+          },
+        })
+        const expected: CompleteData = {
+          inputUrl: value,
+          url: 'https://example.com/feed',
+          fetchCount: 3,
+          matchedUrls: [
+            'http://www.example.com/feed/',
+            'http://example.com/feed',
+            'https://example.com/feed',
+          ],
+        }
+
+        await findCanonical(value, options)
+
+        expect(completeData).toEqual(expected)
+      })
+
+      it('should fire when no URL is returned', async () => {
+        const value = 'https://example.com/feed'
+        let completeData: CompleteData | undefined
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { status: 404 },
+          }),
+          onComplete: (data) => {
+            completeData = data
+          },
+        })
+        const expected: CompleteData = {
+          inputUrl: value,
+          url: undefined,
+          fetchCount: 1,
+          matchedUrls: [],
+        }
+
+        await findCanonical(value, options)
+
+        expect(completeData).toEqual(expected)
+      })
+
+      it('should count a fetch that throws', async () => {
+        const value = 'https://example.com/feed'
+        let completeData: CompleteData | undefined
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({}),
+          onComplete: (data) => {
+            completeData = data
+          },
+        })
+
+        await findCanonical(value, options)
+
+        expect(completeData?.fetchCount).toBe(1)
+      })
+
+      it('should pass no URL when another callback throws', async () => {
+        const value = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        let completeData: CompleteData | undefined
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+          }),
+          onCanonical: () => {
+            throw new Error('Callback error')
+          },
+          onComplete: (data) => {
+            completeData = data
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+        expect(completeData?.url).toBeUndefined()
+      })
+
+      it('should return undefined when onComplete throws', async () => {
+        const value = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          parser: createMockParser(undefined),
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+          }),
+          onComplete: () => {
             throw new Error('Callback error')
           },
         })

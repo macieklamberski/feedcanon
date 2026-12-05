@@ -8,10 +8,11 @@ Feedcanon provides callbacks to track progress and hook into the resolution flow
 
 | Callback | Fires when | Data |
 |----------|------------|------|
-| `onFetch` | After each HTTP response | `{ url, response }` |
-| `onMatch` | URL matches initial response | `{ url, response, feed }` |
+| `onFetch` | After each HTTP response | `{ url, response, phase }` |
+| `onMatch` | URL matches initial response | `{ url, response, feed, phase }` |
 | `onExists` | The returned URL was found by `existsFn` | `{ url, data }` |
 | `onCanonical` | Once, with the returned URL | `{ url, response, feed }` |
+| `onComplete` | Once at the end, with or without a URL | `{ inputUrl, url, fetchCount, matchedUrls }` |
 
 ::: details Errors and async callbacks
 Callbacks are called synchronously and not awaited. If a callback throws, or `existsFn` throws or rejects, `findCanonical` stops and returns `undefined`. A rejection from an async callback is not caught, so handle it inside the callback.
@@ -40,6 +41,16 @@ The `response` object contains:
 | `body` | `string` | Response body |
 | `headers` | `Headers` | Response headers |
 | `redirects` | `Array<{ url: string; status: number }>` | Redirects followed to reach `url`, when the fetch function lists them |
+
+The callback also receives `phase`, the step of the search the fetch belongs to:
+
+| Phase | Fetches made for |
+|-------|------------------|
+| `initial` | The input URL, and the rewritten or cleaned form of its response URL |
+| `selfUrl` | The self URL the feed declares, in its body or Link header |
+| `probe` | URLs the configured probes suggest |
+| `candidate` | Tier candidates, the targets of their permanent redirects, and the URLs `existsFn` knows |
+| `httpsUpgrade` | The https form of an http winner |
 
 ### Use Cases
 
@@ -73,6 +84,7 @@ The callback receives:
 | `url` | `string` | The matching URL |
 | `response` | `FetchFnResponse` | The HTTP response |
 | `feed` | `TFeed` | Parsed feed object |
+| `phase` | `SearchPhase` | The step the URL matched in, as in [onFetch](#onfetch) |
 
 ### Use Cases
 
@@ -138,6 +150,31 @@ The callback receives:
 | `feed` | `TFeed` | Parsed feed object |
 
 The callback does not fire when `findCanonical` returns `undefined`.
+
+## onComplete
+
+Fires once when `findCanonical` ends, whether it found a URL or not. It is the place to log why a feed got no canonical URL, or how many requests a lookup cost.
+
+```typescript
+import { findCanonical } from 'feedcanon'
+
+const url = await findCanonical('https://example.com/feed', {
+  onComplete: ({ inputUrl, url, fetchCount, matchedUrls }) => {
+    console.log(`${inputUrl} -> ${url ?? 'none'}, ${fetchCount} fetches, ${matchedUrls.length} matches`)
+  },
+})
+```
+
+The callback receives:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `inputUrl` | `string` | The URL passed to `findCanonical` |
+| `url` | `string \| undefined` | The URL `findCanonical` returns |
+| `fetchCount` | `number` | Requests made, including those that threw |
+| `matchedUrls` | `Array<string>` | URLs that served the same feed, as reported to `onMatch` |
+
+When another callback throws, `url` is `undefined`, as is the value `findCanonical` returns.
 
 ## Examples
 

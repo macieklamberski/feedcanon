@@ -33,6 +33,7 @@ Finds the canonical URL for a given feed URL by fetching, parsing, and testing U
 | `onMatch` | [`OnMatchFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback when URL matches. See [Using Callbacks](/guides/callbacks#onmatch) |
 | `onExists` | [`OnExistsFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback when URL exists. See [Using Callbacks](/guides/callbacks#onexists) |
 | `onCanonical` | [`OnCanonicalFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback with the returned URL and the response that served it, the place to read the canonical response. See [Using Callbacks](/guides/callbacks#oncanonical) |
+| `onComplete` | [`OnCompleteFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback fired once at the end, with or without a URL, with the fetch count and matched URLs. See [Using Callbacks](/guides/callbacks#oncomplete) |
 
 #### Returns
 

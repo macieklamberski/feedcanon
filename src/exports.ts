@@ -20,6 +20,7 @@ export { bloggerRewrite } from './rewrites/blogger.js'
 export { feedburnerRewrite } from './rewrites/feedburner.js'
 export { mediumRewrite } from './rewrites/medium.js'
 export type {
+  CompleteData,
   DefaultParserResult,
   ExistsFn,
   FetchFn,
@@ -28,12 +29,14 @@ export type {
   FetchFnResponse,
   FindCanonicalOptions,
   OnCanonicalFn,
+  OnCompleteFn,
   OnExistsFn,
   OnFetchFn,
   OnMatchFn,
   ParserAdapter,
   Probe,
   Rewrite,
+  SearchPhase,
   Tier,
 } from './types.js'
 
