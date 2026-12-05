@@ -368,10 +368,10 @@ const resolveCanonical = async (
 
   if (isEmptyFeed) {
     const cleanedInputUrl = parseUrl(cleanUrlFn(initialRequestUrl))
-    const responseParams = new URL(initialResponseUrlRaw).searchParams
+    const responseParams = parseUrl(initialResponseUrlRaw)?.searchParams
 
     for (const name of cleanedInputUrl?.searchParams.keys() ?? []) {
-      if (responseParams.has(name)) {
+      if (responseParams?.has(name)) {
         inputParamNames.push(name)
       }
     }
