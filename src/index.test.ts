@@ -4940,7 +4940,7 @@ describe('findCanonical', () => {
         const result = await findCanonical(value, options)
 
         expect(result).toBeUndefined()
-        expect(matchCalls).toEqual([])
+        expect(matchCalls).toHaveLength(0)
       })
 
       it('should call onMatch for self URL validation', async () => {
@@ -5722,7 +5722,7 @@ describe('findCanonical', () => {
 
         await findCanonical(value, options)
 
-        expect(canonicalCalls).toEqual([])
+        expect(canonicalCalls).toHaveLength(0)
       })
 
       it('should return undefined when onCanonical throws', async () => {
@@ -7482,7 +7482,7 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBeUndefined()
-        expect(fetchCalls).toEqual([])
+        expect(fetchCalls).toHaveLength(0)
       })
 
       it('should return undefined for file:// scheme', async () => {
@@ -7497,7 +7497,7 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBeUndefined()
-        expect(fetchCalls).toEqual([])
+        expect(fetchCalls).toHaveLength(0)
       })
     })
 
