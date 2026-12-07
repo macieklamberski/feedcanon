@@ -1,4 +1,4 @@
-import { isHostOf, parseUrl } from 'trousse'
+import { parseUrl } from 'trousse'
 import { getMainFeedUrl, medium } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
@@ -6,7 +6,7 @@ const platforms = [medium]
 
 export const mediumRewrite: Rewrite = {
   match: (url) => {
-    return isHostOf(url, medium.hosts.exact)
+    return medium.isOwnHost(url.href)
   },
 
   rewrite: (url) => {

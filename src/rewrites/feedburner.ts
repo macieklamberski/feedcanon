@@ -1,4 +1,4 @@
-import { isHostOf, normalizeUrl, parseUrl } from 'trousse'
+import { normalizeUrl, parseUrl } from 'trousse'
 import { feedburner, getMainFeedUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
@@ -19,7 +19,7 @@ const cleanUrl = (url: URL): URL => {
 
 export const feedburnerRewrite: Rewrite = {
   match: (url) => {
-    return isHostOf(url, feedburner.hosts.exact)
+    return feedburner.isOwnHost(url.href)
   },
 
   rewrite: (url) => {
