@@ -149,7 +149,7 @@ describe('wordpressProbe', () => {
     it('should return empty array when feed param is missing', () => {
       const value = new URL('https://example.com/feed')
 
-      expect(wordpressProbe.getCandidates(value)).toEqual([])
+      expect(wordpressProbe.getCandidates(value)).toHaveLength(0)
     })
 
     it('should strip param when path already ends with /feed/', () => {
