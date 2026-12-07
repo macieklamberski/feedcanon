@@ -21,6 +21,24 @@ describe('feedburnerRewrite', () => {
       expect(feedburnerRewrite.match(value)).toBe(true)
     })
 
+    it('should match www.feeds.feedburner.com', () => {
+      const value = new URL('https://www.feeds.feedburner.com/example')
+
+      expect(feedburnerRewrite.match(value)).toBe(true)
+    })
+
+    it('should match www.feeds2.feedburner.com', () => {
+      const value = new URL('https://www.feeds2.feedburner.com/example')
+
+      expect(feedburnerRewrite.match(value)).toBe(true)
+    })
+
+    it('should match www.feedproxy.google.com', () => {
+      const value = new URL('https://www.feedproxy.google.com/example')
+
+      expect(feedburnerRewrite.match(value)).toBe(true)
+    })
+
     it('should not match other domains', () => {
       const value = new URL('https://example.com/feed')
 

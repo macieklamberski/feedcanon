@@ -21,6 +21,12 @@ describe('bloggerRewrite', () => {
       expect(bloggerRewrite.match(value)).toBe(true)
     })
 
+    it('should match www.beta.blogger.com', () => {
+      const value = new URL('https://www.beta.blogger.com/feeds/123/posts/default')
+
+      expect(bloggerRewrite.match(value)).toBe(true)
+    })
+
     it('should not match other domains', () => {
       const value = new URL('https://example.com/feed')
 
