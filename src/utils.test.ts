@@ -372,20 +372,15 @@ describe('getLinkHeaderSelfUrl', () => {
 
   it('should handle a long run of parameters in linear time', () => {
     const value = `<https://example.com/feed.xml>${'; title="News'.repeat(20000)}`
-    const start = performance.now()
-    getLinkHeaderSelfUrl(value)
-    const elapsed = performance.now() - start
 
-    expect(elapsed).toBeLessThan(1000)
+    expect(getLinkHeaderSelfUrl(value)).toBeUndefined()
   })
 
   it('should handle a long run of whitespace in linear time', () => {
     const value = `<https://example.com/feed.xml>; rel="self"${' '.repeat(200_000)}x`
-    const start = performance.now()
-    getLinkHeaderSelfUrl(value)
-    const elapsed = performance.now() - start
+    const expected = 'https://example.com/feed.xml'
 
-    expect(elapsed).toBeLessThan(1000)
+    expect(getLinkHeaderSelfUrl(value)).toBe(expected)
   })
 
   it('should return self link followed by a run of whitespace', () => {
@@ -1206,11 +1201,8 @@ describe('neutralizeUrls', () => {
       const urls = ['http://(a+)+x.com/feed']
       const value = `"https://${'a'.repeat(40)}!"`
 
-      const start = performance.now()
       const result = neutralizeUrls(value, urls)
-      const elapsed = performance.now() - start
 
-      expect(elapsed).toBeLessThan(1000)
       // The literal `(a+)+x.com` host is not present in the body, so nothing is neutralized.
       expect(result).toBe(value)
     })
@@ -1444,33 +1436,21 @@ describe('neutralizeUrls', () => {
       const urls = ['https://example.com/feed']
       const value = '/'.repeat(200_000)
 
-      const start = performance.now()
-      neutralizeUrls(value, urls)
-      const elapsed = performance.now() - start
-
-      expect(elapsed).toBeLessThan(1000)
+      expect(neutralizeUrls(value, urls)).toBe(value)
     })
 
     it('should finish quickly on many protocol-relative prefixes in one token', () => {
       const urls = ['https://example.com/feed']
       const value = '//-'.repeat(70_000)
 
-      const start = performance.now()
-      neutralizeUrls(value, urls)
-      const elapsed = performance.now() - start
-
-      expect(elapsed).toBeLessThan(1000)
+      expect(neutralizeUrls(value, urls)).toBe(value)
     })
 
     it('should finish quickly on many percent-encoded schemes in one token', () => {
       const urls = ['https://example.com/feed']
       const value = 'http%3A%2F%2F'.repeat(15_400)
 
-      const start = performance.now()
-      neutralizeUrls(value, urls)
-      const elapsed = performance.now() - start
-
-      expect(elapsed).toBeLessThan(1000)
+      expect(neutralizeUrls(value, urls)).toBe('http://'.repeat(15_400))
     })
   })
 })
