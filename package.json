@@ -58,7 +58,7 @@
     "ogier": "^1.8.1",
     "trousse": "^3.20.2",
     "tsdown": "0.23.8",
-    "urlatlas": "1.4.1",
+    "urlatlas": "^1.5.0",
     "vitepress": "^2.0.0-alpha.21"
   }
 }

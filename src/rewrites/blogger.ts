@@ -1,4 +1,4 @@
-import { isHostOf, isSubdomainOf, normalizeUrl, parseUrl } from 'trousse'
+import { normalizeUrl, parseUrl } from 'trousse'
 import { blogger, blogspot, getMainFeedUrl, getMainSiteUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
@@ -20,7 +20,7 @@ const cleanUrl = (url: URL): URL => {
 
 export const bloggerRewrite: Rewrite = {
   match: (url) => {
-    return isHostOf(url, blogger.hosts.exact) || isSubdomainOf(url, blogspot.hosts.tenant)
+    return blogger.isOwnHost(url.href) || blogspot.isOwnHost(url.href)
   },
 
   rewrite: (url) => {

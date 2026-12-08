@@ -15,10 +15,10 @@ describe('mediumRewrite', () => {
       expect(mediumRewrite.match(value)).toBe(true)
     })
 
-    it('should not match a publication on its own Medium subdomain', () => {
+    it('should match a publication on its own Medium subdomain', () => {
       const value = new URL('https://example-press.medium.com/feed')
 
-      expect(mediumRewrite.match(value)).toBe(false)
+      expect(mediumRewrite.match(value)).toBe(true)
     })
 
     it('should not match other domains', () => {
