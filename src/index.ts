@@ -831,17 +831,32 @@ const resolveCanonical = async (
     startedUrls.push(source.url)
 
     // Phase 5: Generate Candidates.
-    // Include the source so Phase 7 finds the winning URL's place in the tier order.
-    const candidateUrls = new Set(
-      tiers
-        .map((tier) => {
-          // A tier can strip the scheme, and the parser accepts only absolute URLs.
-          const normalizedUrl = addMissingScheme(normalizeUrl(source.url, tier))
+    // Each tier is tried in lowercase first. A server that ignores the case of the path and query
+    // serves the same feed there, so every spelling of it ends on one URL. A server that reads
+    // case serves another response, which does not match. Include the source so Phase 7 finds the
+    // winning URL's place in the tier order.
+    const baseUrls = [source.url]
+    const lowercaseUrl = parseUrl(source.url)
 
-          return parseAndApplyRewrites(normalizedUrl)
-        })
-        .filter(isPresent),
-    )
+    if (lowercaseUrl) {
+      lowercaseUrl.pathname = lowercaseUrl.pathname.toLowerCase()
+      lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+      baseUrls.unshift(lowercaseUrl.href)
+    }
+
+    const candidateUrls = new Set<string>()
+
+    for (const tier of tiers) {
+      for (const url of baseUrls) {
+        // A tier can strip the scheme, and the parser accepts only absolute URLs.
+        const candidateUrl = parseAndApplyRewrites(addMissingScheme(normalizeUrl(url, tier)))
+
+        if (candidateUrl) {
+          candidateUrls.add(candidateUrl)
+        }
+      }
+    }
+
     candidateUrls.add(source.url)
 
     const candidateTest = await testCandidates(candidateUrls, source)

@@ -2440,6 +2440,26 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBe(expected)
         })
       })
+
+      describe('case variants of the path and query', () => {
+        const entryUrls: Array<string> = [
+          'https://example.com/Feed?sort=Newest',
+          'https://example.com/feed?sort=newest',
+        ]
+
+        it.each(entryUrls)('should resolve %s to the lowercase URL', async (value) => {
+          const expected = 'https://example.com/feed?sort=newest'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/Feed?sort=Newest': { body },
+              'https://example.com/feed?sort=newest': { body },
+            }),
+            parser: createMockParser(undefined),
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+      })
     })
 
     describe('candidate selection', () => {
@@ -2457,6 +2477,19 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should keep the case of a URL whose lowercase form serves other content', async () => {
+        const value = 'https://example.com/feed?tag=Go'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed?tag=Go': { body: '<feed>Go</feed>' },
+            'https://example.com/feed?tag=go': { body: '<feed>go</feed>' },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(value)
       })
 
       it('should keep functional query params when candidate returns different content', async () => {
@@ -4399,6 +4432,20 @@ describe('findCanonical', () => {
           })
 
           expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should return a known form in the case of the input', async () => {
+          const value = 'https://example.com/Feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/Feed': { body },
+              'https://example.com/feed': { body },
+            }),
+            existsFn: (url) => (url === 'https://example.com/Feed' ? { id: 42 } : undefined),
+            parser: createMockParser(undefined),
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
         })
 
         it('should return a known trailing slash form of the result', async () => {
