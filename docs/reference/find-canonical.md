@@ -23,6 +23,7 @@ Finds the canonical URL for a given feed URL by fetching, parsing, and testing U
 |--------|------|---------|-------------|
 | `parser` | [`ParserAdapter`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | [`defaultParser`](https://github.com/macieklamberski/feedcanon/blob/main/src/defaults.ts) | Custom feed parser. See [Feed Parsing](/guides/customization/feed-parsing) |
 | `fetchFn` | [`FetchFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | [`defaultFetch`](https://github.com/macieklamberski/feedcanon/blob/main/src/defaults.ts) | Custom fetch function. See [Data Fetching](/guides/customization/data-fetching) |
+| `repairUrlFn` | [`RepairUrlFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | `repairUrl` from [trousse](https://github.com/macieklamberski/trousse) | Repairs the input URL and each self URL before they are resolved, with the response URL as `baseUrl` for a self URL. A URL a server sent, such as a redirect target, is not repaired. Pass `(url) => url` to turn the repair off |
 | `cleanUrlFn` | `(url: string) => string` | — | Clean URLs before candidate generation (e.g. [urlpurify](https://github.com/macieklamberski/urlpurify)). Query edits are trusted, a changed host or path is verified first. See [URL Tiers](/guides/customization/url-tiers#strip-tracking-params) |
 | `existsFn` | [`ExistsFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Database lookup function. See [Using Callbacks](/guides/callbacks#onexists) |
 | `tiers` | [`Tier[]`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | [`defaultTiers`](https://github.com/macieklamberski/feedcanon/blob/main/src/defaults.ts) | URL normalization tiers. See [URL Tiers](/guides/customization/url-tiers) |
@@ -36,7 +37,7 @@ Finds the canonical URL for a given feed URL by fetching, parsing, and testing U
 
 #### Returns
 
-`Promise<string | undefined>`: The canonical URL, or `undefined` if the feed is invalid or unreachable. The promise never rejects: an error thrown by any option you pass in, such as `existsFn` or `onMatch`, resolves to `undefined` as well. A few errors only skip one step and the lookup carries on: a rewrite or probe that throws, and a parser that throws on a candidate's body.
+`Promise<string | undefined>`: The canonical URL, or `undefined` if the feed is invalid or unreachable. An error thrown by `repairUrlFn` or `cleanUrlFn` rejects the promise with that error. An error thrown by any other option you pass in, such as `existsFn` or `onMatch`, resolves to `undefined` as well. A few errors only skip one step and the lookup carries on: a rewrite or probe that throws, and a parser that throws on a candidate's body.
 
 #### Example
 

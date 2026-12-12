@@ -9,6 +9,7 @@ import {
   isPresent,
   normalizeUrl,
   parseUrl,
+  repairUrl,
   resolveFeedScheme,
   resolveUrl,
   setKey,
@@ -16,10 +17,12 @@ import {
 } from 'trousse'
 import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
 import type {
+  CleanUrlFn,
   DefaultParserResult,
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
+  RepairUrlFn,
 } from './types.js'
 import { applyProbes, applyRewrites, getLinkHeaderSelfUrl } from './utils.js'
 
@@ -38,6 +41,13 @@ type CanonicalResult = {
 type CandidateTest = {
   result: CanonicalResult
   isMoved: boolean
+}
+
+// The options resolveCanonical runs with: findCanonical sets every url hook.
+// biome-ignore lint/suspicious/noExplicitAny: Same as the findCanonical implementation.
+type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
+  repairUrlFn: RepairUrlFn
+  cleanUrlFn: CleanUrlFn
 }
 
 const permanentRedirectStatuses = [301, 308]
@@ -62,15 +72,42 @@ export function findCanonical<
 ): Promise<string | undefined>
 
 // Implementation uses 'any' for TFeed to avoid variance issues with parser default. Type safety is
-// enforced by the overload signatures above. An error thrown by existsFn, cleanUrlFn or a callback
-// resolves to undefined, like any other failure.
+// enforced by the overload signatures above. An error thrown by repairUrlFn or cleanUrlFn reaches
+// the caller. One thrown by existsFn or a callback resolves to undefined, like any other failure.
 export async function findCanonical(
   inputUrl: string,
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
   options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
 ): Promise<string | undefined> {
+  const { repairUrlFn = repairUrl, cleanUrlFn = (url: string) => url } = options ?? {}
+
+  // Set when a url hook throws, so the catch below tells its error from every other failure.
+  let hasHookThrown = false
+
+  const guardedRepairUrlFn: RepairUrlFn = (url, baseUrl) => {
+    try {
+      return repairUrlFn(url, baseUrl)
+    } catch (error) {
+      hasHookThrown = true
+      throw error
+    }
+  }
+
+  const guardedCleanUrlFn: CleanUrlFn = (url) => {
+    try {
+      return cleanUrlFn(url)
+    } catch (error) {
+      hasHookThrown = true
+      throw error
+    }
+  }
+
   try {
-    const result = await resolveCanonical(inputUrl, options)
+    const result = await resolveCanonical(inputUrl, {
+      ...options,
+      repairUrlFn: guardedRepairUrlFn,
+      cleanUrlFn: guardedCleanUrlFn,
+    })
 
     if (!result) {
       return
@@ -83,18 +120,22 @@ export async function findCanonical(
     options?.onCanonical?.({ url: result.url, response: result.response, feed: result.feed })
 
     return result.url
-  } catch {}
+  } catch (error) {
+    if (hasHookThrown) {
+      throw error
+    }
+  }
 }
 
 const resolveCanonical = async (
   inputUrl: string,
-  // biome-ignore lint/suspicious/noExplicitAny: Same as the findCanonical implementation.
-  options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
+  options: ResolveOptions,
 ): Promise<CanonicalResult | undefined> => {
   const {
     parser = defaultParser,
     fetchFn = defaultFetch,
-    cleanUrlFn = (url: string) => url,
+    repairUrlFn,
+    cleanUrlFn,
     existsFn,
     tiers = defaultTiers,
     rewrites = [],
@@ -102,7 +143,7 @@ const resolveCanonical = async (
     maxHops: maxHopsOption,
     onFetch,
     onMatch,
-  } = options ?? {}
+  } = options
 
   // Infinity would never run out, so only a finite number replaces the default.
   let maxHops = 20
@@ -111,21 +152,8 @@ const resolveCanonical = async (
     maxHops = maxHopsOption
   }
 
-  // For URLs a person or markup wrote: the input URL and the feed's self link. resolveUrl repairs
-  // schemes, resolves relative paths and decodes character references. A URL a server sent is
-  // not repaired that way: it goes through parseHttpUrl.
-  const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
-    const resolved = resolveUrl(url, baseUrl)
-
-    if (!resolved) {
-      return
-    }
-
-    return applyRewrites(resolved, rewrites)
-  }
-
-  // A response or redirect URL is already final, and resolveUrl would decode character references
-  // in it, turning `/a&amp;b` into a URL that was never fetched.
+  // A response or redirect URL is already final, and repairUrlFn would decode character
+  // references in it, turning `/a&amp;b` into a URL that was never fetched.
   const parseHttpUrl = (url: string, baseUrl?: string): string | undefined => {
     const parsed = parseUrl(url, baseUrl)
 
@@ -134,6 +162,19 @@ const resolveCanonical = async (
     }
 
     return parsed.href
+  }
+
+  // For URLs a person or markup wrote: the input URL and the feed's self link. repairUrlFn runs
+  // before the resolve, which refuses a scheme typo such as `httpss://`. A URL a server sent is
+  // not repaired: it goes through parseHttpUrl.
+  const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
+    const resolved = resolveUrl(repairUrlFn(url, baseUrl), baseUrl)
+
+    if (!resolved) {
+      return
+    }
+
+    return applyRewrites(resolved, rewrites)
   }
 
   // For URLs a server sent that are fetched next: the Link header self URL and tier candidates.
