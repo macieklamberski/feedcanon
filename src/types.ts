@@ -72,6 +72,12 @@ export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = F
   data: FeedResponseData<TFeed, TResponse>,
 ) => void
 
+// Repairs a URL a person or markup wrote before it is resolved, as trousse's repairUrl does.
+export type RepairUrlFn = (url: string, baseUrl?: string) => string
+
+// Cleans a URL before candidate generation, such as stripping tracking params.
+export type CleanUrlFn = (url: string) => string
+
 // Options for findCanonical function.
 export type FindCanonicalOptions<
   TFeed = DefaultParserResult,
@@ -80,7 +86,8 @@ export type FindCanonicalOptions<
 > = {
   parser?: ParserAdapter<TFeed> // Required to extract selfUrl from feed
   fetchFn?: FetchFn<TResponse>
-  cleanUrlFn?: (url: string) => string // Clean URLs before candidate generation (e.g., strip tracking params)
+  repairUrlFn?: RepairUrlFn // Repair the input URL and self URLs before resolving them (default: repairUrl from trousse)
+  cleanUrlFn?: CleanUrlFn // Clean URLs before candidate generation (e.g., strip tracking params)
   existsFn?: ExistsFn<TExisting> // Check if URLs exist in database
   rewrites?: Array<Rewrite> // URL rewrites (e.g., FeedBurner)
   probes?: Array<Probe> // URL probes (e.g., WordPress query param → path)

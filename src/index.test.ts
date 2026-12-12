@@ -5789,6 +5789,59 @@ describe('findCanonical', () => {
       })
     })
 
+    describe('repairUrlFn', () => {
+      it('should fetch the input URL repairUrlFn returns', async () => {
+        const value = 'hxxps://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser(undefined),
+          repairUrlFn: (url) => url.replace('hxxps://', 'https://'),
+        })
+        const expected = 'https://example.com/feed'
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should pass each self URL to repairUrlFn with the response URL as its base', async () => {
+        const value = 'https://example.com/feed'
+        const repairedUrls: Array<[string, string | undefined]> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser('/rss'),
+          repairUrlFn: (url, baseUrl) => {
+            repairedUrls.push([url, baseUrl])
+
+            return url
+          },
+        })
+        const expected: Array<[string, string | undefined]> = [
+          ['https://example.com/feed', undefined],
+          ['/rss', 'https://example.com/feed'],
+        ]
+
+        await findCanonical(value, options)
+
+        expect(repairedUrls).toEqual(expected)
+      })
+
+      it('should not repair the input URL when repairUrlFn returns it as given', async () => {
+        const value = 'example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser(undefined),
+          repairUrlFn: (url) => url,
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+      })
+    })
+
     describe('cleanUrlFn', () => {
       // Stand-in for an unwrapping cleaner: returns the URL a click tracker carries in `url`.
       const unwrapTracker = (url: string): string => {
