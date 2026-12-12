@@ -20,9 +20,12 @@ The process starts by fetching the input URL:
 4. Parse the feed to ensure it's valid
 5. Keep the URL the response came from, following only permanent redirects (see [Redirects](/guides/customization/data-fetching#redirects))
 
-If any step fails, the function returns `undefined`. The same goes for an error thrown by the parser, `existsFn`, `cleanUrlFn` or a callback at any phase: the promise never rejects.
+If any step fails, the function returns `undefined`. A URL your `existsFn` knows ends the search, at whichever phase adopts it.
 
-A feed pseudo-scheme like `feed://` or `itpc://` doesn't say which transport to use. When the `https://` fetch throws or returns a non-2xx status, Feedcanon tries the same URL over `http://` once before giving up, so a host that only serves http still resolves. An explicit `https://` input, or `feed:https://`, is never retried over http. The `feed` scheme is [provisionally registered with IANA](https://www.iana.org/assignments/uri-schemes/prov/feed), from draft-obasanjo-feed-uri-scheme.
+::: details Errors and feed pseudo-schemes
+- **Errors.** The promise never rejects. An error thrown by `existsFn`, `cleanUrlFn` or a callback at any phase, or by the parser's `parse` or `getSelfUrl` on the initial response, makes the function return `undefined`. A `getSignature` error, or a `parse` error on a later response, only skips that URL, and the search continues.
+- **`feed://` and `itpc://`.** A feed pseudo-scheme doesn't say which transport to use. When the `https://` fetch throws or returns a non-2xx status, Feedcanon tries the same URL over `http://` once before giving up, so a host that only serves http still resolves. When a rewrite maps both forms to the same URL, as `bloggerRewrite` does by forcing https, that URL is fetched once. An explicit `https://` input, or `feed:https://`, is never retried over http. The `feed` scheme is [provisionally registered with IANA](https://www.iana.org/assignments/uri-schemes/prov/feed), from draft-obasanjo-feed-uri-scheme.
+:::
 
 ### 2. Self URL Extraction
 
@@ -39,8 +42,9 @@ Many feeds declare their canonical URL using `atom:link rel="self"`:
 </feed>
 ```
 
-The parser extracts this self URL from the feed content. This declared URL often represents the feed author's preferred canonical form.
+The parser extracts this self URL from the feed content. This declared URL often represents the feed author's preferred canonical form. A server can also declare it in the HTTP `Link` response header.
 
+::: details Self URL sources and the Link header
 The default parser reads the self URL from:
 
 - The Atom link whose `rel` is `self` or its IANA form `http://www.iana.org/assignments/relation/self`, in any case for the short name ([RFC 4287 §4.2.7.2](https://www.rfc-editor.org/rfc/rfc4287#section-4.2.7.2), [RFC 8288 §2.1.1](https://www.rfc-editor.org/rfc/rfc8288#section-2.1.1))
@@ -56,10 +60,11 @@ Link: <https://example.com/feed.xml>; rel="self"
 ```
 
 When the header has a self link, it takes precedence over the one in the feed, as [WebSub](https://www.w3.org/TR/websub/#discovery) specifies. The feed's self link is tried only when the header's fails validation. The header's `rel` matches the same way as the feed's, IANA form included. A relative URL in the header is resolved against the response URL. Both go through the same rewrites and cleaning.
+:::
 
 ### 3. Self URL Validation
 
-If a self URL exists and differs from the response URL, Feedcanon validates it:
+If a self URL exists and differs from the URL kept in Phase 1, Feedcanon validates it:
 
 1. Fetch the self URL
 2. Compare the response with the initial fetch
@@ -108,19 +113,32 @@ https://www.example.com/feed/?id=123&utm_source=twitter
 
 Only Tier 1 drops the query. To remove tracking params from the other tiers too, pass a `cleanUrlFn`, which runs on the response URL before the tiers (see [URL Tiers](/guides/customization/url-tiers#strip-tracking-params)).
 
+::: details Deviations from URI equivalence
+Some tiers drop parts of a URL that [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) treat as significant. That's safe because Feedcanon never returns such a candidate unseen: it fetches each one and keeps it only if it serves the same feed, even when your `existsFn` already knows the URL.
+
+- **Empty query.** A bare `?` is dropped, though [RFC 3986 §6.2.3](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.3) keeps it significant.
+- **`www.` and trailing slash.** A host and a path segment are significant ([RFC 3986 §3.3](https://www.rfc-editor.org/rfc/rfc3986#section-3.3)), so `/feed/` and `/feed` can be different resources. Feedcanon tries the shorter form and keeps it only when the feed matches.
+- **http and https.** Different protocols name different origins ([RFC 9110 §4.2.2](https://www.rfc-editor.org/rfc/rfc9110#section-4.2.2)). Feedcanon treats them as one feed when both serve it and prefers https.
+:::
+
 ### 6. Candidate Testing
 
 Each candidate is tested in order:
 
 1. Check if the URL exists in your database (via `existsFn`)
-   - If found, return immediately with that URL
-   - If found only with the query dropped, fetch it first and return it only if it serves the same feed
+   - If found and it serves the same feed, return it
 2. Fetch the candidate URL
 3. Compare with the initial response using the two-tier matching
 4. Return the first candidate that matches
-   - If it redirects permanently, return the redirect target instead, checked against your `existsFn` like any candidate
 
 This ensures the cleanest working URL is selected.
+
+::: details Known candidates and redirects
+- **A candidate `existsFn` knows** is fetched before it is returned, or its response reused if this call already fetched it. One that serves a different feed or fails to fetch is skipped.
+- **A candidate that redirects permanently** is not where the feed lives, so the search moves to its redirect target, whether `existsFn` knows the candidate or not. The target is checked against your `existsFn` like any candidate, and candidate testing and the HTTPS upgrade then run again from it, so entry URLs that redirect to one another reach the same result. Each target is searched from once, so two URLs that redirect to each other end the search. Once the call has seen more redirects than `maxHops`, 20 by default, the search stops moving to further targets and returns what it has. When the target is the candidate's own form under the other protocol, the URL your `existsFn` knows is returned, so the feed is not stored twice.
+- **A form less clean than the winner** is looked up in `existsFn` once testing ends without a known URL: each candidate with `www.`, with a trailing slash, and with both. A known form that serves the same feed is returned in place of the winner. The forms of the input URL and of each URL the search moved away from are looked up too, and used only when they serve the feed without a permanent redirect.
+- **An HTTPS candidate that redirects permanently to HTTP** uses the HTTPS form of that target when it serves the feed. Otherwise the HTTP target is used.
+:::
 
 ### 7. HTTPS Upgrade
 
@@ -128,18 +146,18 @@ If the winning URL uses HTTP, Feedcanon attempts an HTTPS upgrade:
 
 1. Replace `http://` with `https://`
 2. Fetch and compare with the initial response
-3. If it matches and doesn't redirect back to HTTP, return the HTTPS URL
-4. If the HTTPS URL redirects permanently, return its target instead, as in candidate testing
+3. If it matches, return the HTTPS URL
 
 This ensures secure connections when available.
 
-## Deviations From URI Equivalence
-
-Some tiers drop parts of a URL that [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) treat as significant. That's safe because Feedcanon never returns such a candidate unseen: it fetches each one and keeps it only if it serves the same feed, unless your `existsFn` already knows the URL.
-
-- **Empty query.** A bare `?` is dropped, though [RFC 3986 §6.2.3](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.3) keeps it significant.
-- **`www.` and trailing slash.** A host and a path segment are significant ([RFC 3986 §3.3](https://www.rfc-editor.org/rfc/rfc3986#section-3.3)), so `/feed/` and `/feed` can be different resources. Feedcanon tries the shorter form and keeps it only when the feed matches.
-- **http and https.** Different protocols name different origins ([RFC 9110 §4.2.2](https://www.rfc-editor.org/rfc/rfc9110#section-4.2.2)). Feedcanon treats them as one feed when both serve it and prefers https.
+::: details Redirects and cleaner candidates
+- **An HTTPS URL that redirects back to HTTP** is not served over HTTPS. The HTTPS form of the URL it ended on is tried next, and the HTTP URL is kept when that does not serve the feed.
+- **An HTTP winner whose HTTPS form does not serve the feed** gets the HTTPS form of the URL its response ended on tried next, then of the URL its HTTPS form ended on. Each is tried in three forms and in this order: rewritten and cleaned, rewritten, then as it is. The first form that serves the feed over HTTPS is returned.
+- **Cleaner candidates that failed over HTTP** get their HTTPS forms tested once the upgrade matches, each one alone. The first that serves the feed over HTTPS is returned, otherwise the HTTPS URL. One that ends on an HTTP URL is passed over, unless `existsFn` knows it. An HTTP and an HTTPS entry URL of the same feed usually reach the same result this way. They can differ when an HTTPS URL redirects to HTTP. Entered directly, it is kept through a temporary redirect and replaced by its HTTP target after a permanent one, while the upgrade passes it over in both cases.
+- **An HTTPS URL that redirects permanently** moves the search to its target, as in candidate testing.
+- **Cost.** When the HTTP winner is already the cleanest candidate and its HTTPS form serves the feed, the upgrade costs one request. Each further URL it tries costs one more, and one that redirects permanently costs a search from its target.
+- **A permanent redirect target served over HTTP** is returned under its HTTPS form when that serves the feed.
+:::
 
 ## Matching Strategy
 
@@ -153,11 +171,16 @@ The fastest comparison: responses must be byte-for-byte identical. This catches 
 
 When bodies differ (e.g., timestamps, cache headers in content), Feedcanon falls back to comparing feed signatures. The default parser serializes the whole parsed feed, with the parts that change between requests or between URLs taken out:
 
-- Volatile fields are left out: `lastBuildDate`, `pubDate`, `link` and `generator` in RSS, `updated` and `generator` in Atom, `link` in RDF, `feed_url` in JSON Feed
+- Volatile fields are left out: `lastBuildDate`, `pubDate`, `link`, `generator` and `dc:date` in RSS, `updated`, `generator` and the alternate link in Atom, `link` and `dc:date` in RDF, `feed_url` and `home_page_url` in JSON Feed
 - The self link is cleared
-- URLs on the feed's own host or the site's host are reduced to their path, so differences in protocol, `www` or trailing slash do not count
+- URLs on the feed's own host or on the site's host are reduced to their path, so differences in protocol, `www` or trailing slash do not count
+- Feeds on two different hosts also match when they link the same URLs and their links to those hosts or to the site's host differ only in protocol, `www` or trailing slash. Feeds that link each other's host do not, unless that host is the one their site link names
 
 If signatures match, the feeds are considered equivalent even if the raw content differs.
+
+::: warning Limitation
+Fields inside items stay in the signature, even ones that change on every request, such as the view counts YouTube puts in `media:statistics`. Two fetches of such a feed a moment apart can then fail to match. A URL your `existsFn` knows is skipped as another feed, and the result can differ between calls. A [custom parser](/guides/customization/feed-parsing#getsignature) can leave those fields out of its signature.
+:::
 
 ## Example Flow
 

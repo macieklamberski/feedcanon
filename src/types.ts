@@ -8,8 +8,8 @@ export type DefaultParserResult = ReturnType<typeof import('feedsmith').parseFee
 // Parser adapter interface for generic feed parser support.
 export type ParserAdapter<T> = {
   parse: (body: string) => MaybePromise<T | undefined>
-  getSelfUrl: (parsed: T, url?: string) => string | undefined
-  getSignature: (parsed: T, url: string) => string
+  getSelfUrl: (parsed: T, responseUrl?: string) => string | undefined
+  getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
 }
 
 // URL rewrite for domain-specific normalization (e.g., FeedBurner domain aliasing).
@@ -32,20 +32,42 @@ export type Tier = Omit<
   'stripQueryParams' | 'stripRootSlash' | 'normalizeUnicode'
 >
 
-// Callback fired after each fetch operation.
-export type OnFetchFn<TResponse extends FetchFnResponse = FetchFnResponse> = (data: {
+export type FetchResponseData<TResponse extends FetchFnResponse = FetchFnResponse> = {
   url: string
   response: TResponse
-}) => void
+}
 
-// Callback fired when a URL successfully matches the initial response.
-export type OnMatchFn<
+export type FeedResponseData<
   TFeed = unknown,
   TResponse extends FetchFnResponse = FetchFnResponse,
-> = (data: { url: string; response: TResponse; feed: TFeed }) => void
+> = {
+  url: string
+  response: TResponse
+  feed: TFeed
+}
 
-// Callback fired when existsFn finds a URL in the database.
-export type OnExistsFn<T> = (data: { url: string; data: T }) => void
+export type ExistsData<T> = {
+  url: string
+  data: T
+}
+
+// Callback fired after each fetch operation.
+export type OnFetchFn<TResponse extends FetchFnResponse = FetchFnResponse> = (
+  data: FetchResponseData<TResponse>,
+) => void
+
+// Callback fired when a URL successfully matches the initial response.
+export type OnMatchFn<TFeed = unknown, TResponse extends FetchFnResponse = FetchFnResponse> = (
+  data: FeedResponseData<TFeed, TResponse>,
+) => void
+
+// Callback fired when existsFn found the URL findCanonical returns.
+export type OnExistsFn<T> = (data: ExistsData<T>) => void
+
+// Callback fired once with the URL findCanonical returns, and the response that served it.
+export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = FetchFnResponse> = (
+  data: FeedResponseData<TFeed, TResponse>,
+) => void
 
 // Options for findCanonical function.
 export type FindCanonicalOptions<
@@ -60,9 +82,11 @@ export type FindCanonicalOptions<
   rewrites?: Array<Rewrite> // URL rewrites (e.g., FeedBurner)
   probes?: Array<Probe> // URL probes (e.g., WordPress query param → path)
   tiers?: Array<Tier> // Normalization tiers (cleanest to least clean)
+  maxHops?: number // After this many redirects in one call, stop searching from further redirect targets (default: 20)
   onFetch?: OnFetchFn<TResponse> // Called after each fetch operation
   onMatch?: OnMatchFn<TFeed, TResponse> // Called when a URL matches the initial response
-  onExists?: OnExistsFn<TExisting> // Called when existsFn finds a URL
+  onExists?: OnExistsFn<TExisting> // Called when existsFn found the returned URL
+  onCanonical?: OnCanonicalFn<TFeed, TResponse> // Called with the returned URL and its response
 }
 
 // Options for fetch function.

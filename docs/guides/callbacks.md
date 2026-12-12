@@ -4,13 +4,18 @@ title: Using Callbacks
 
 # Using Callbacks
 
-Feedcanon provides callbacks to track progress and hook into the resolution flow. If a callback or `existsFn` throws, `findCanonical` stops and returns `undefined`:
+Feedcanon provides callbacks to track progress and hook into the resolution flow:
 
 | Callback | Fires when | Data |
 |----------|------------|------|
 | `onFetch` | After each HTTP response | `{ url, response }` |
 | `onMatch` | URL matches initial response | `{ url, response, feed }` |
-| `onExists` | `existsFn` finds URL in database | `{ url, data }` |
+| `onExists` | The returned URL was found by `existsFn` | `{ url, data }` |
+| `onCanonical` | Once, with the returned URL | `{ url, response, feed }` |
+
+::: details Errors and async callbacks
+Callbacks are called synchronously and not awaited. If a callback throws, or `existsFn` throws or rejects, `findCanonical` stops and returns `undefined`. A rejection from an async callback is not caught, so handle it inside the callback.
+:::
 
 ## onFetch
 
@@ -44,7 +49,7 @@ The `response` object contains:
 
 ## onMatch
 
-Fires when a URL candidate produces content matching the initial response. It also fires once for the input URL, right after the feed is parsed and before any candidate is tested. If rewrites are configured, the URL reported is the rewritten one.
+Fires when a URL candidate produces content matching the initial response. It also fires once for the input URL, right after the feed is parsed and before any candidate is tested. If rewrites are configured, the URL reported is the rewritten one. Each URL is reported once per call.
 
 ```typescript
 import { findCanonical } from 'feedcanon'
@@ -77,7 +82,7 @@ The callback receives:
 
 ## onExists
 
-Use `existsFn` to check if URLs already exist in your database. When found, that URL is returned immediately without further testing. The one exception is a URL that exists only once the query is dropped. A query can select a different feed, so Feedcanon fetches that URL first and returns it only if it serves the same feed.
+Use `existsFn` to check if URLs already exist in your database. When found, that URL is returned once it serves the same feed, without further testing.
 
 ```typescript
 import { findCanonical } from 'feedcanon'
@@ -93,11 +98,46 @@ const url = await findCanonical('https://example.com/feed', {
 ```
 
 The `existsFn` function:
-- Receives each URL candidate being tested, then the same URL under the other protocol: the http form of an https candidate, the https form of an http one
+- Receives each URL Feedcanon adopts or tests as a candidate, then the same URL under the other protocol
 - Returns your data if URL exists, `null` or `undefined` otherwise
 - Triggers early termination when a match is found
 
-The `onExists` callback fires when `existsFn` returns data, giving you access to both the URL and your database record.
+The `onExists` callback fires once, with the URL and your database record, when `existsFn` found the URL that `findCanonical` returns.
+
+::: details How a known URL is verified
+- **One lookup per URL.** Each URL is looked up once per call, and its answer reused when a later phase adopts it again.
+- **Verification.** A known URL Feedcanon has not fetched yet in the call is fetched once to check that it serves the same feed. The one exception is a `cleanUrlFn` result that only edits the query, which is trusted without a fetch.
+- **The other protocol.** After each URL, `existsFn` receives its form under the other protocol: the http form of an https URL, the https form of an http one. A known form is accepted only once it serves the same feed, and skipped when it serves a different feed or cannot be fetched.
+- **Other spellings.** Each of those URLs also reaches `existsFn` in the spellings a server reads as the same URL: a lowercase percent escape uppercased, and in the query `+` swapped with `%20`, `:` with `%3A` and `@` with `%40`. A URL with nothing to respell gets no extra lookup. A known spelling is accepted only once it serves the same feed.
+- **Less clean forms.** When no candidate is known, `existsFn` also receives each candidate with `www.` added, with a trailing slash added, and with both. A path ending in a file extension gets no trailing slash form. A known form that serves the same feed is returned, so a feed stored under a less clean URL than the one entered is not stored twice. It is returned even when it redirects permanently, since it already serves the same feed. The forms of the entered URL, and of any URL the search left for a redirect target or a self URL, are asked too. One of those is returned only when it serves the feed without a permanent redirect.
+- **Temporary redirects.** A URL that redirects temporarily is kept, but its final URL served the feed too. For the input URL, a self URL, a probe result and a permanent redirect target, `existsFn` receives that final URL as well, with its query cleaned by `cleanUrlFn`. A known one is returned, so a feed stored under it is not stored twice. When `existsFn` knows the requested URL too, the requested URL is returned.
+- **A known URL that is skipped** does not fire `onExists`: one that serves a different feed, cannot be fetched, or redirects permanently to another URL.
+- **`onCanonical` for a known URL** carries the response that verified it, since Feedcanon returns a URL only after it served the same feed in the call.
+:::
+
+## onCanonical
+
+Fires once, right before `findCanonical` returns a URL, with that URL and the response that served it. This is the place to read the canonical response, for example to store its ETag or Last-Modified header next to the URL. `onMatch` fires for every URL serving the same feed, in the order Feedcanon reaches them, so the last match is not always the returned URL.
+
+```typescript
+import { findCanonical } from 'feedcanon'
+
+const url = await findCanonical('http://www.example.com/feed/', {
+  onCanonical: ({ url, response, feed }) => {
+    console.log(url, response.headers.get('etag'))
+  },
+})
+```
+
+The callback receives:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `url` | `string` | The URL `findCanonical` returns |
+| `response` | `FetchFnResponse` | The response that served the URL |
+| `feed` | `TFeed` | Parsed feed object |
+
+The callback does not fire when `findCanonical` returns `undefined`.
 
 ## Examples
 
@@ -169,6 +209,10 @@ const url = await findCanonical('https://example.com/feed', {
 
   onExists: ({ url, data }) => {
     console.log(`Exists: ${url} (id: ${data.id})`)
+  },
+
+  onCanonical: ({ url, response }) => {
+    console.log(`Canonical: ${url} (${response.status})`)
   },
 })
 ```

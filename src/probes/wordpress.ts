@@ -1,15 +1,17 @@
+import { coerceArray, isPresent, parseUrl } from 'trousse'
+import { type FeedFormat, wordpress } from 'urlatlas'
 import type { Probe } from '../types.js'
 
 type FeedParam = {
   isComment: boolean
-  type: string
+  value: string
 }
 
 const commentsFeedPathRegex = /\/comments\/feed(\/|$)/
 const feedPathRegex = /\/feed(\/|$)/
 const trailingSlashRegex = /\/$/
 
-const feedTypes = ['atom', 'rss2', 'rss', 'rdf']
+const feedFormats: Array<FeedFormat> = ['rss', 'atom', 'rdf']
 
 const parseFeedParam = (url: URL): FeedParam | undefined => {
   const feed = url.searchParams.get('feed')?.toLowerCase()
@@ -18,16 +20,39 @@ const parseFeedParam = (url: URL): FeedParam | undefined => {
     return
   }
 
-  const isComment = feed.startsWith('comments-')
-
   return {
-    isComment,
-    type: isComment ? feed.slice(9) : feed,
+    isComment: feed.startsWith('comments-'),
+    value: feed,
+  }
+}
+
+// The path urlatlas writes for the feed a `?feed=` value names, when it lists that value.
+const getFeedPath = (url: URL, feedParam: FeedParam): string | undefined => {
+  const key = feedParam.isComment ? 'comments' : 'posts'
+  const values = { scheme: url.protocol.slice(0, -1), host: url.host }
+
+  for (const format of feedFormats) {
+    const spellings = wordpress.feeds.getFeedSpellings(key, { values, format, variant: 'site' })
+
+    if (!spellings) {
+      continue
+    }
+
+    const [mainUrl, ...aliasUrls] = coerceArray(spellings.uri)
+    const isListed = aliasUrls.some((aliasUrl) => {
+      return parseUrl(aliasUrl)?.searchParams.get('feed') === feedParam.value
+    })
+
+    if (isListed) {
+      return parseUrl(mainUrl)?.pathname
+    }
   }
 }
 
 const createCandidate = (url: URL, pathname: string): string => {
+  // biome-ignore lint/plugin/noBareNewUrl: Copies a parsed url, so this cannot throw.
   const candidate = new URL(url)
+
   candidate.pathname = pathname
   candidate.searchParams.delete('feed')
 
@@ -42,7 +67,7 @@ export const wordpressProbe: Probe = {
       return false
     }
 
-    return feedTypes.includes(feedParam.type)
+    return isPresent(getFeedPath(url, feedParam))
   },
 
   getCandidates: (url) => {
@@ -52,21 +77,21 @@ export const wordpressProbe: Probe = {
       return []
     }
 
-    const basePath = url.pathname.replace(trailingSlashRegex, '')
-    const pathRegex = feedParam.isComment ? commentsFeedPathRegex : feedPathRegex
-    let feedPath = ''
+    const feedPath = getFeedPath(url, feedParam)
 
-    // Convert ?feed=X to path-based URL. A path that already contains the feed segment only loses
-    // the redundant param.
-    if (!pathRegex.test(url.pathname)) {
-      // WordPress serves RSS2 at /feed and every other type at /feed/<type>.
-      const feedSegment = feedParam.type === 'rss2' ? '/feed' : `/feed/${feedParam.type}`
-      feedPath = feedParam.isComment ? `/comments${feedSegment}` : feedSegment
+    if (!feedPath) {
+      return []
     }
 
-    return [
-      createCandidate(url, basePath + feedPath),
-      createCandidate(url, `${basePath}${feedPath}/`),
-    ]
+    const basePath = url.pathname.replace(trailingSlashRegex, '')
+    const pathRegex = feedParam.isComment ? commentsFeedPathRegex : feedPathRegex
+    let candidatePath = basePath
+
+    // A path that already contains the feed segment only loses the redundant param.
+    if (!pathRegex.test(url.pathname)) {
+      candidatePath = `${basePath}${feedPath.replace(trailingSlashRegex, '')}`
+    }
+
+    return [createCandidate(url, candidatePath), createCandidate(url, `${candidatePath}/`)]
   },
 }

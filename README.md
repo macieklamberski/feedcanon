@@ -49,7 +49,7 @@ This is a simplified flow. For complete details, see [How It Works](https://feed
 
 Feedcanon is designed to be flexible. Every major component can be replaced or extended.
 
-- **Progress callbacks**: monitor the process with `onFetch`, `onMatch`, and `onExists` callbacks.
+- **Progress callbacks**: monitor the process with `onFetch`, `onMatch`, `onExists`, and `onCanonical` callbacks.
 - **Database lookup**: use `existsFn` to check if a URL already exists in your database.
 - **Custom fetch**: use your own HTTP client (Axios, Got, Ky, etc.).
 - **Custom parser**: bring your own parser (Feedsmith by default).
@@ -78,7 +78,7 @@ const url = await findCanonical('http://www.example.com/feed/?utm_source=twitter
 // 'https://example.com/feed'
 ```
 
-Returns `undefined` if the feed is invalid or unreachable, or if the parser, `existsFn`, `cleanUrlFn` or a callback throws. It never rejects.
+Returns `undefined` if the feed is invalid or unreachable, or if `existsFn`, `cleanUrlFn` or a callback throws. A parser that throws on the initial response does the same. It never rejects.
 
 ### Using Callbacks
 

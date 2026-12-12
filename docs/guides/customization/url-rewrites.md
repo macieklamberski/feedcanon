@@ -4,7 +4,7 @@ title: "Customization: URL Rewrites"
 
 # Customize URL Rewrites
 
-Rewrites transform known URLs right after they are resolved and before they are fetched or compared. They're useful for:
+Rewrites transform known URLs right after they are resolved and before they are fetched or compared. They also run on the URLs a server answers with, a response URL or a redirect target. Feedcanon has not fetched that rewritten form, so it fetches it once and uses it only if it serves the same feed. Otherwise it keeps the URL the server sent. When the rewritten form redirects permanently, the redirect target is used, and `cleanUrlFn` may only edit its query. A target a rewrite would change again is ignored, so the rewritten form is kept. Rewrites are useful for:
 
 - Consolidating domain aliases to a single canonical domain
 - Transforming platform-specific URL patterns
@@ -62,6 +62,7 @@ Transforms Blogger and Blogspot URLs to canonical form. Since Blogger/Blogspot U
 |------|-----|
 | `https://example.blogspot.co.uk/feeds/posts/default` | `https://example.blogspot.com/feeds/posts/default` |
 | `https://example.blogspot.de/atom.xml` | `https://example.blogspot.com/feeds/posts/default` |
+| `http://www.example.blogspot.com/feeds/posts/default` | `https://example.blogspot.com/feeds/posts/default` |
 | `http://blogger.com/feeds/123/posts/default` | `https://www.blogger.com/feeds/123/posts/default` |
 
 Transformations applied:
@@ -69,10 +70,22 @@ Transformations applied:
 - Legacy paths: `/atom.xml` → `/feeds/posts/default`, `/rss.xml` → `/feeds/posts/default?alt=rss`
 - HTTP → HTTPS
 - `blogger.com` → `www.blogger.com`
+- `www.example.blogspot.com` → `example.blogspot.com`, since the Blogspot certificate does not cover the `www` form
 - Strips Blogger API params that do not change which feed is served: `alt=atom`, `alt=json`, an empty `alt` and `v`
 - Keeps `alt=rss`, which selects the RSS version of the feed
 - Keeps `redirect`: without `redirect=false`, a blog that set up FeedBurner redirects its feed there, and the FeedBurner feed can carry different content
 - Keeps `orderby`, pagination (`max-results`, `start-index`) and date filters (`published-min`, `published-max`, `updated-min`, `updated-max`): a filtered view serves a different set of posts
+
+### Medium
+
+Transforms the two spellings of a Medium user feed into the one the feed names as its own URL. Both serve the same feed:
+
+| From | To |
+|------|-----|
+| `https://medium.com/feed/@example` | `https://medium.com/@example/feed` |
+| `http://www.medium.com/@example/feed` | `https://medium.com/@example/feed` |
+
+A publication under its own `medium.com` subdomain is left as given.
 
 ## Examples
 

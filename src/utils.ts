@@ -1,11 +1,16 @@
+import LinkHeader from 'http-link-header'
 import type { MaybePromise } from 'trousse'
-import { addMissingProtocol, parseUrl, stripWww } from 'trousse'
+import { addMissingScheme, decodePercent, isAnyOf, parseUrl, stripWww, trimString } from 'trousse'
 import type { Probe, Rewrite } from './types.js'
 
 export const applyRewrites = (url: string, rewrites: Array<Rewrite>): string => {
-  try {
-    let parsed = new URL(url)
+  let parsed = parseUrl(url)
 
+  if (!parsed) {
+    return url
+  }
+
+  try {
     for (const rewrite of rewrites) {
       if (rewrite.match(parsed)) {
         parsed = rewrite.rewrite(parsed)
@@ -20,22 +25,26 @@ export const applyRewrites = (url: string, rewrites: Array<Rewrite>): string => 
 }
 
 // Apply URL probes, testing each candidate via callback.
-// Returns first working candidate URL, or original if none work.
-export const applyProbes = async (
+// Returns what the callback returned for the first working candidate, or undefined if none work.
+export const applyProbes = async <T>(
   url: string,
   probes: Array<Probe>,
-  testCandidate: (url: string) => MaybePromise<string | undefined>,
-): Promise<string> => {
+  testCandidate: (url: string) => MaybePromise<T | undefined>,
+): Promise<T | undefined> => {
+  const parsed = parseUrl(url)
   let candidates: Array<string>
+
+  if (!parsed) {
+    return
+  }
 
   // Only probe errors are swallowed. Errors from testCandidate carry the caller's callbacks.
   try {
-    const parsed = new URL(url)
     // First matching probe wins.
     const probe = probes.find((probe) => probe.match(parsed))
     candidates = probe ? probe.getCandidates(parsed) : []
   } catch {
-    return url
+    return
   }
 
   for (const candidate of candidates) {
@@ -45,20 +54,15 @@ export const applyProbes = async (
       return result
     }
   }
-
-  return url
 }
 
 // A registered relation name equals its IANA IRI form (RFC 4287 §4.2.7.2) and compares
 // case-insensitively (RFC 8288 §2.1.1).
 export const isRelation = (rel: string, name: string): boolean => {
-  return rel.toLowerCase() === name || rel === `http://www.iana.org/assignments/relation/${name}`
+  return isAnyOf(rel, name) || rel === `http://www.iana.org/assignments/relation/${name}`
 }
 
-// A link is `<uri-reference>` followed by parameters, which may hold commas inside quoted strings.
-const linkRegex = /<(?<target>[^>]*)>(?<params>(?:"[^"]*"|[^,"])*)/g
-const relParamRegex = /;\s*rel\s*=\s*(?:"(?<quoted>[^"]*)"|(?<token>[^\s;]+))/i
-const whitespaceRegex = /\s+/
+const whitespaceRunRegex = /\s{2,}/g
 
 // The target of the first link in a Link header whose rel includes "self".
 // See: https://www.rfc-editor.org/rfc/rfc8288#section-3.
@@ -67,14 +71,28 @@ export const getLinkHeaderSelfUrl = (header: string | null): string | undefined 
     return
   }
 
-  for (const link of header.matchAll(linkRegex)) {
-    const rel = link.groups?.params.match(relParamRegex)
-    const relTypes = (rel?.groups?.quoted ?? rel?.groups?.token)?.split(whitespaceRegex)
+  try {
+    // The package trims in quadratic time, so a long run of whitespace is collapsed first.
+    const collapsedHeader = header.replace(whitespaceRunRegex, ' ')
 
-    if (relTypes?.some((relType) => isRelation(relType, 'self'))) {
-      return link.groups?.target.trim()
+    for (const ref of LinkHeader.parse(collapsedHeader).refs) {
+      const target = trimString(ref.uri)
+
+      // An empty reference names the response URL itself, which is already matched.
+      if (!target) {
+        continue
+      }
+
+      // A link without a rel parameter has none, whatever the package's types say.
+      if (!ref.rel) {
+        continue
+      }
+
+      if (isRelation(ref.rel, 'self')) {
+        return target
+      }
     }
-  }
+  } catch {}
 }
 
 export const createSignature = (
@@ -112,17 +130,11 @@ const encodedUrlRegex = /https?%3A%2F%2F[^\s"'<>\\&]*/gi
 // Decoding every encoded URL, own or foreign, is safe: the output only feeds signature comparison,
 // and both copies of a feed get the same treatment.
 const decodeEncodedUrls = (text: string): string => {
-  return text.replace(encodedUrlRegex, (url) => {
-    try {
-      return decodeURIComponent(url)
-    } catch {
-      return url
-    }
-  })
+  return text.replace(encodedUrlRegex, (url) => decodePercent(url))
 }
 
 const neutralizeHost = (url: string): string | undefined => {
-  const host = parseUrl(addMissingProtocol(url))?.host
+  const host = parseUrl(addMissingScheme(url))?.host
 
   if (!host) {
     return
@@ -131,12 +143,12 @@ const neutralizeHost = (url: string): string | undefined => {
   return stripWww(host).toLowerCase()
 }
 
-export const neutralizeUrls = (text: string, urls: Array<string>): string => {
-  // Rewrites each occurrence of a feed's own URL to a root-relative form, so content differing only
-  // in URL form (http/https, www/non-www, trailing slash, host casing) produces identical output.
-  // Each URL is located by scanning for the scheme and parsed with the URL API for host comparison:
-  // the feed-supplied host is never interpolated into a pattern, which is what previously made this
-  // a ReDoS injection point.
+// Rewrites each URL on the hosts of the given URLs to one form, so content differing only in
+// scheme, www, trailing slash or host casing produces identical output. The host is dropped,
+// leaving a root-relative URL, unless isHostKept is set.
+export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = false): string => {
+  // Each URL is located by scanning for the scheme and parsed with the URL API for host
+  // comparison, so a feed-supplied host is never interpolated into a pattern.
   const hosts = new Set(urls.map(neutralizeHost).filter(Boolean))
   if (hosts.size === 0) {
     return text
@@ -146,7 +158,6 @@ export const neutralizeUrls = (text: string, urls: Array<string>): string => {
 
   let result = ''
   let lastIndex = 0
-  urlSchemeRegex.lastIndex = 0
 
   for (
     let match = urlSchemeRegex.exec(decodedText);
@@ -175,13 +186,9 @@ export const neutralizeUrls = (text: string, urls: Array<string>): string => {
     const delimiterMatch = urlDelimiterRegex.exec(decodedText)
     const end = delimiterMatch ? delimiterMatch.index : decodedText.length
 
-    const parsed = parseUrl(addMissingProtocol(decodedText.slice(start, end)))
+    const parsed = parseUrl(addMissingScheme(decodedText.slice(start, end)))
 
     if (!parsed) {
-      continue
-    }
-
-    if (!hosts.has(stripWww(parsed.host).toLowerCase())) {
       continue
     }
 
@@ -191,7 +198,9 @@ export const neutralizeUrls = (text: string, urls: Array<string>): string => {
       path = path.slice(0, -1)
     }
 
-    result += decodedText.slice(lastIndex, start) + path + parsed.search + parsed.hash
+    const host = isHostKept ? `//${stripWww(parsed.host)}` : ''
+
+    result += decodedText.slice(lastIndex, start) + host + path + parsed.search + parsed.hash
     lastIndex = end
   }
 

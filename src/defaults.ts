@@ -1,10 +1,21 @@
 import { parseFeed } from 'feedsmith'
-import { isHttpUrl, type NormalizeOptions, parseUrl, resolveUrl } from 'trousse'
+import {
+  createAcceptHeader,
+  feedMimeTypes,
+  genericFeedMimeTypes,
+  getOrigin,
+  isHttpUrl,
+  type NormalizeOptions,
+  parseUrl,
+  resolveUrl,
+  t,
+} from 'trousse'
+import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
 import { createSignature, isRelation, neutralizeUrls } from './utils.js'
 
 export const defaultNormalizeOptions: NormalizeOptions = {
-  stripProtocol: true,
+  stripScheme: true,
   stripAuthentication: false,
   stripWww: true,
   stripTrailingSlash: true,
@@ -20,8 +31,7 @@ export const defaultNormalizeOptions: NormalizeOptions = {
 }
 
 // See: https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1.
-const defaultAccept =
-  'application/atom+xml, application/rss+xml, application/feed+json, application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, */*;q=0.1'
+const defaultAccept = createAcceptHeader([...feedMimeTypes, ...genericFeedMimeTypes])
 const redirectStatuses = [301, 302, 303, 307, 308]
 const maxRedirects = 20
 const requestBodyHeaders = [
@@ -57,6 +67,20 @@ export const defaultFetch: FetchFn = async (url, options) => {
       signal,
       redirect: 'manual',
     })
+
+    // A browser hides a manual redirect behind an opaque response without a status or Location,
+    // so the request is repeated with fetch following redirects. Their statuses stay unknown.
+    if (response.type === 'opaqueredirect') {
+      const followedResponse = await fetch(requestUrl, { method, headers, body, signal })
+
+      return {
+        headers: followedResponse.headers,
+        body: await followedResponse.text(),
+        url: followedResponse.url,
+        status: followedResponse.status,
+      }
+    }
+
     const location = response.headers.get('location')
 
     if (!redirectStatuses.includes(response.status) || !location) {
@@ -70,20 +94,20 @@ export const defaultFetch: FetchFn = async (url, options) => {
     }
 
     if (redirects.length === maxRedirects) {
-      throw new TypeError(`Too many redirects from ${url}`)
+      throw new TypeError(t(locales.errors.tooManyRedirects, { url }))
     }
 
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
-    const locationUrl = new URL(location, requestUrl)
+    const locationUrl = parseUrl(location, requestUrl)
 
     // A redirect is followed only to another http or https URL, never to data: or file:.
-    if (!isHttpUrl(locationUrl)) {
-      throw new TypeError(`Redirect to a non-HTTP URL from ${url}`)
+    if (!locationUrl || !isHttpUrl(locationUrl)) {
+      throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
     }
 
     // Credentials for one origin never reach another.
-    if (locationUrl.origin !== new URL(requestUrl).origin) {
+    if (locationUrl.origin !== getOrigin(requestUrl)) {
       for (const name of credentialHeaders) {
         headers.delete(name)
       }
@@ -114,18 +138,13 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
   }
 }
 
-const retrieveAlternateLink = (feed: Extract<DefaultParserResult, { format: 'atom' }>['feed']) => {
-  // A link without rel is an alternate link per RFC 4287 §4.2.7.2.
-  return feed.links?.find((link) => isRelation(link.rel ?? 'alternate', 'alternate'))
-}
-
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
   parse: (body) => {
     try {
       return parseFeed(body)
     } catch {}
   },
-  getSelfUrl: (parsed, url) => {
+  getSelfUrl: (parsed, responseUrl) => {
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
       return parsed.feed.feed_url
@@ -138,14 +157,14 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return href
     }
 
-    // Without the retrieval URL, only an absolute xml:base can resolve the href.
-    if (!url && !parseUrl(base)) {
+    // Without the response URL, only an absolute xml:base can resolve the href.
+    if (!responseUrl && !parseUrl(base)) {
       return href
     }
 
-    // A relative href resolves against xml:base, itself resolved against the retrieval URL (RFC
+    // A relative href resolves against xml:base, itself resolved against the response URL (RFC
     // 4287 §2, RFC 3986 §5.1). Feedsmith keeps only the root element's xml:base.
-    const baseUrl = resolveUrl(base, url) ?? url
+    const baseUrl = resolveUrl(base, responseUrl) ?? responseUrl
 
     if (!baseUrl) {
       return href
@@ -153,7 +172,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
 
     return resolveUrl(href, baseUrl)
   },
-  getSignature: (parsed, url) => {
+  getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in
     // self URL or timestamps are considered semantically identical.
 
@@ -162,7 +181,10 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
 
     if (parsed.format === 'json') {
       contentUrl = parsed.feed.home_page_url
-      signature = createSignature(parsed.feed, [[parsed.feed, 'feed_url']])
+      signature = createSignature(parsed.feed, [
+        [parsed.feed, 'feed_url'],
+        [parsed.feed, 'home_page_url'],
+      ])
     } else {
       const selfLink = retrieveSelfLink(parsed)
 
@@ -184,17 +206,30 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
           [selfLink, 'href'],
         ])
       } else {
-        contentUrl = retrieveAlternateLink(parsed.feed)?.href
+        // A link without rel is an alternate link per RFC 4287 §4.2.7.2.
+        const alternateLink = parsed.feed.links?.find((link) => {
+          return isRelation(link.rel ?? 'alternate', 'alternate')
+        })
+
+        contentUrl = alternateLink?.href
         signature = createSignature(parsed.feed, [
           [parsed.feed, 'updated'],
           [parsed.feed, 'generator'],
           [selfLink, 'href'],
+          [alternateLink, 'href'],
         ])
       }
     }
 
-    const urls = contentUrl ? [url, contentUrl] : [url]
-    return neutralizeUrls(signature, urls)
+    const urls = [responseUrl, ...comparedUrls]
+
+    if (contentUrl) {
+      urls.push(contentUrl)
+    }
+
+    // With compared URLs the hosts are kept and only the URL form is neutralized, so a link to
+    // one host never equals a link to the other.
+    return neutralizeUrls(signature, urls, comparedUrls.length > 0)
   },
 }
 
@@ -202,7 +237,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
 export const defaultTiers: Array<Tier> = [
   // Tier 1: Most aggressive - strip query, www, and trailing slash.
   {
-    stripProtocol: false,
+    stripScheme: false,
     stripAuthentication: false,
     stripWww: true,
     stripHostTrailingDot: true,
@@ -216,7 +251,7 @@ export const defaultTiers: Array<Tier> = [
   },
   // Tier 2: Strip www and trailing slash, keep query.
   {
-    stripProtocol: false,
+    stripScheme: false,
     stripAuthentication: false,
     stripWww: true,
     stripHostTrailingDot: true,
@@ -230,7 +265,7 @@ export const defaultTiers: Array<Tier> = [
   },
   // Tier 3: Keep www, strip trailing slash, keep query.
   {
-    stripProtocol: false,
+    stripScheme: false,
     stripAuthentication: false,
     stripWww: false,
     stripHostTrailingDot: true,
@@ -244,7 +279,7 @@ export const defaultTiers: Array<Tier> = [
   },
   // Tier 4: Keep www and trailing slash, keep query.
   {
-    stripProtocol: false,
+    stripScheme: false,
     stripAuthentication: false,
     stripWww: false,
     stripHostTrailingDot: true,

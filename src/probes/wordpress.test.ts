@@ -63,6 +63,18 @@ describe('wordpressProbe', () => {
       expect(wordpressProbe.match(value)).toBe(true)
     })
 
+    it('should not match URL with feed=comments-rss query param', () => {
+      const value = new URL('https://example.com/?feed=comments-rss')
+
+      expect(wordpressProbe.match(value)).toBe(false)
+    })
+
+    it('should not match URL with feed=comments-rdf query param', () => {
+      const value = new URL('https://example.com/?feed=comments-rdf')
+
+      expect(wordpressProbe.match(value)).toBe(false)
+    })
+
     it('should not match URL with unknown comments feed value', () => {
       const value = new URL('https://example.com/?feed=comments-json')
 
@@ -91,9 +103,9 @@ describe('wordpressProbe', () => {
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
     })
 
-    it('should return /feed/rss path for feed=rss', () => {
+    it('should return /feed path for feed=rss', () => {
       const value = new URL('https://example.com/?feed=rss')
-      const expected = ['https://example.com/feed/rss', 'https://example.com/feed/rss/']
+      const expected = ['https://example.com/feed', 'https://example.com/feed/']
 
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
     })
@@ -149,7 +161,7 @@ describe('wordpressProbe', () => {
     it('should return empty array when feed param is missing', () => {
       const value = new URL('https://example.com/feed')
 
-      expect(wordpressProbe.getCandidates(value)).toEqual([])
+      expect(wordpressProbe.getCandidates(value)).toHaveLength(0)
     })
 
     it('should strip param when path already ends with /feed/', () => {
@@ -224,22 +236,16 @@ describe('wordpressProbe', () => {
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
     })
 
-    it('should return /comments/feed/rss path for feed=comments-rss', () => {
+    it('should return no candidates for feed=comments-rss', () => {
       const value = new URL('https://example.com/?feed=comments-rss')
-      const expected = [
-        'https://example.com/comments/feed/rss',
-        'https://example.com/comments/feed/rss/',
-      ]
+      const expected: Array<string> = []
 
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
     })
 
-    it('should return /comments/feed/rdf path for feed=comments-rdf', () => {
+    it('should return no candidates for feed=comments-rdf', () => {
       const value = new URL('https://example.com/?feed=comments-rdf')
-      const expected = [
-        'https://example.com/comments/feed/rdf',
-        'https://example.com/comments/feed/rdf/',
-      ]
+      const expected: Array<string> = []
 
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
     })

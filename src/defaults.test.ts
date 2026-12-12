@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import type { MaybePromise } from 'trousse'
 import { defaultFetch, defaultParser } from './defaults.js'
 import type { DefaultParserResult, FetchFnResponse } from './types.js'
 
 describe('defaultFetch', () => {
-  type MockResponse = Pick<Response, 'headers' | 'text' | 'url' | 'status'>
+  type MockResponse = Pick<Response, 'headers' | 'text' | 'url' | 'status' | 'type'>
 
   const createFetchMock = (
-    implementation: (url: string, options?: RequestInit) => Response | Promise<Response>,
+    implementation: (url: string, options?: RequestInit) => MaybePromise<Response>,
   ): typeof fetch => {
     // @ts-expect-error: This is for testing purposes.
     return implementation
@@ -18,6 +19,7 @@ describe('defaultFetch', () => {
       text: partial.text ?? (async () => ''),
       url: partial.url ?? '',
       status: partial.status ?? 200,
+      type: partial.type ?? 'basic',
     }
 
     // @ts-expect-error: This is for testing purposes.
@@ -156,7 +158,7 @@ describe('defaultFetch', () => {
     expect(customHeader).toBe('value')
   })
 
-  it('should send an Accept header preferring feed media types', async () => {
+  it('should send a feed-first Accept header without a wildcard when the caller sets none', async () => {
     let capturedOptions: RequestInit | undefined
     fetchSpy.mockImplementation(
       createFetchMock((_url: string, options?: RequestInit) => {
@@ -168,10 +170,9 @@ describe('defaultFetch', () => {
     await defaultFetch('https://example.com/feed.xml')
 
     const acceptHeader = new Headers(capturedOptions?.headers).get('accept')
-    const expected =
-      'application/atom+xml, application/rss+xml, application/feed+json, application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, */*;q=0.1'
 
-    expect(acceptHeader).toBe(expected)
+    expect(acceptHeader).toStartWith('application/atom+xml')
+    expect(acceptHeader).not.toContain('*/*')
   })
 
   it('should let a caller-supplied Accept header override the default', async () => {
@@ -301,6 +302,29 @@ describe('defaultFetch', () => {
         { url: 'http://example.com/rss', status: 301 },
         { url: 'https://example.com/rss', status: 302 },
       ],
+    }
+
+    expect(await defaultFetch('http://example.com/rss')).toEqual(expected)
+  })
+
+  it('should follow redirects through fetch when a manual redirect comes back opaque', async () => {
+    fetchSpy.mockImplementation(
+      createFetchMock((url: string, options?: RequestInit) => {
+        if (options?.redirect === 'manual') {
+          return createMockResponse({ url, status: 0, type: 'opaqueredirect' })
+        }
+
+        return createMockResponse({
+          url: 'https://example.com/feed.xml',
+          text: async () => '<rss></rss>',
+        })
+      }),
+    )
+    const expected: FetchFnResponse = {
+      url: 'https://example.com/feed.xml',
+      body: '<rss></rss>',
+      headers: expect.any(Headers),
+      status: 200,
     }
 
     expect(await defaultFetch('http://example.com/rss')).toEqual(expected)
@@ -441,6 +465,20 @@ describe('defaultFetch', () => {
     expect(throwing()).rejects.toThrow('Redirect to a non-HTTP URL')
   })
 
+  it('should throw when a redirect location does not parse', () => {
+    fetchSpy.mockImplementation(
+      createFetchMock(() => {
+        return createMockResponse({
+          status: 302,
+          headers: new Headers({ location: 'http://[' }),
+        })
+      }),
+    )
+    const throwing = () => defaultFetch('https://example.com/feed')
+
+    expect(throwing()).rejects.toThrow('Redirect to a non-HTTP URL')
+  })
+
   it('should throw after 20 redirects', async () => {
     fetchSpy.mockImplementation(
       createFetchMock((url: string) => {
@@ -457,7 +495,7 @@ describe('defaultFetch', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(21)
   })
 
-  it('should propagate error when native fetch throws', async () => {
+  it('should propagate error when native fetch throws', () => {
     fetchSpy.mockImplementation(
       createFetchMock(() => {
         throw new TypeError('Failed to fetch')
@@ -465,10 +503,10 @@ describe('defaultFetch', () => {
     )
     const throwing = () => defaultFetch('https://example.com/feed.xml')
 
-    await expect(throwing()).rejects.toThrow('Failed to fetch')
+    expect(throwing()).rejects.toThrow('Failed to fetch')
   })
 
-  it('should propagate error when response.text() rejects', async () => {
+  it('should propagate error when response.text() rejects', () => {
     fetchSpy.mockImplementation(
       createFetchMock(() => {
         return createMockResponse({
@@ -478,7 +516,7 @@ describe('defaultFetch', () => {
     )
     const throwing = () => defaultFetch('https://example.com/feed.xml')
 
-    await expect(throwing()).rejects.toThrow('Body stream interrupted')
+    expect(throwing()).rejects.toThrow('Body stream interrupted')
   })
 })
 
@@ -753,6 +791,20 @@ describe('defaultParser', () => {
       const value = `
         <?xml version="1.0"?>
         <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
+    })
+
+    it('should return self href as is with scheme-less xml:base and no retrieval URL', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.com/blog/">
           <title>Test</title>
           <link rel="self" href="feed.atom"/>
         </feed>
@@ -1376,6 +1428,75 @@ describe('defaultParser', () => {
       const signature2 = defaultParser.getSignature(parsed2, 'https://example.com/feed.rss')
 
       expect(signature1).toBe(signature2)
+    })
+
+    describe('comparedUrls', () => {
+      it('should keep the hosts of URLs on every compared host', async () => {
+        const value = `
+          <?xml version="1.0"?>
+          <rss version="2.0">
+            <channel>
+              <title>Test</title>
+              <item>
+                <link>https://feeds.example.com/post/1</link>
+              </item>
+              <item>
+                <link>https://mirror.example.net/post/2</link>
+              </item>
+            </channel>
+          </rss>
+        `
+        const responseUrl = 'https://example.org/feed'
+        const comparedUrls = ['https://feeds.example.com/feed', 'https://mirror.example.net/feed']
+        const expected =
+          '{"title":"Test","items":[{"link":"//feeds.example.com/post/1"},{"link":"//mirror.example.net/post/2"}]}'
+        const parsed = await parseOrThrow(value)
+        const signature = defaultParser.getSignature(parsed, responseUrl, comparedUrls)
+
+        expect(signature).toBe(expected)
+      })
+
+      it('should keep the host of a URL on the response host', async () => {
+        const value = `
+          <?xml version="1.0"?>
+          <rss version="2.0">
+            <channel>
+              <title>Test</title>
+              <item>
+                <link>http://www.example.org/post/1/</link>
+              </item>
+            </channel>
+          </rss>
+        `
+        const responseUrl = 'https://example.org/feed'
+        const comparedUrls = ['https://feeds.example.com/feed']
+        const expected = '{"title":"Test","items":[{"link":"//example.org/post/1"}]}'
+        const parsed = await parseOrThrow(value)
+        const signature = defaultParser.getSignature(parsed, responseUrl, comparedUrls)
+
+        expect(signature).toBe(expected)
+      })
+
+      it('should keep a URL on a host outside the compared hosts', async () => {
+        const value = `
+          <?xml version="1.0"?>
+          <rss version="2.0">
+            <channel>
+              <title>Test</title>
+              <item>
+                <link>https://other.example.net/post/1</link>
+              </item>
+            </channel>
+          </rss>
+        `
+        const responseUrl = 'https://example.org/feed'
+        const comparedUrls = ['https://feeds.example.com/feed']
+        const expected = '{"title":"Test","items":[{"link":"https://other.example.net/post/1"}]}'
+        const parsed = await parseOrThrow(value)
+        const signature = defaultParser.getSignature(parsed, responseUrl, comparedUrls)
+
+        expect(signature).toBe(expected)
+      })
     })
   })
 })
