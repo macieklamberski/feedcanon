@@ -25,15 +25,12 @@ export type Probe = {
 }
 
 // Normalization tier options for findCanonical. Removing query params is left to cleanUrlFn.
+// Candidates are parsed as URLs, which restores the root `/`, and come from a parsed URL that is
+// already percent-encoded, so stripRootSlash and normalizeUnicode would have no effect.
 export type Tier = Omit<
   NormalizeOptions,
   'stripQueryParams' | 'stripRootSlash' | 'normalizeUnicode'
-> & {
-  /** @deprecated No effect in a tier: candidates are parsed as URLs, restoring the root `/`. */
-  stripRootSlash?: boolean
-  /** @deprecated No effect in a tier: candidates come from a parsed, percent-encoded URL. */
-  normalizeUnicode?: boolean
-}
+>
 
 export type FetchResponseData<TResponse extends FetchFnResponse = FetchFnResponse> = {
   url: string
