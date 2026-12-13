@@ -1,108 +1,4 @@
-import LinkHeader from 'http-link-header'
-import type { MaybePromise } from 'trousse'
-import { addMissingScheme, decodePercent, isAnyOf, parseUrl, stripWww, trimString } from 'trousse'
-import type { ErrorContext, OnErrorFn, Probe, Rewrite } from './types.js'
-
-export const applyRewrites = (
-  url: string,
-  rewrites: Array<Rewrite>,
-  onError?: (error: unknown) => void,
-): string => {
-  let parsed = parseUrl(url)
-
-  if (!parsed) {
-    return url
-  }
-
-  try {
-    for (const rewrite of rewrites) {
-      if (rewrite.match(parsed)) {
-        parsed = rewrite.rewrite(parsed)
-        break
-      }
-    }
-
-    return parsed.href
-  } catch (error) {
-    onError?.(error)
-
-    return url
-  }
-}
-
-// Apply URL probes, testing each candidate via callback.
-// Returns what the callback returned for the first working candidate, or undefined if none work.
-export const applyProbes = async <T>(
-  url: string,
-  probes: Array<Probe>,
-  testCandidate: (url: string) => MaybePromise<T | undefined>,
-  onError?: (error: unknown) => void,
-): Promise<T | undefined> => {
-  const parsed = parseUrl(url)
-  let candidates: Array<string>
-
-  if (!parsed) {
-    return
-  }
-
-  // Only probe errors are swallowed. Errors from testCandidate carry the caller's callbacks.
-  try {
-    // First matching probe wins.
-    const probe = probes.find((probe) => probe.match(parsed))
-    candidates = probe ? probe.getCandidates(parsed) : []
-  } catch (error) {
-    onError?.(error)
-
-    return
-  }
-
-  for (const candidate of candidates) {
-    const result = await testCandidate(candidate)
-
-    if (result) {
-      return result
-    }
-  }
-}
-
-// A registered relation name equals its IANA IRI form (RFC 4287 §4.2.7.2) and compares
-// case-insensitively (RFC 8288 §2.1.1).
-export const isRelation = (rel: string, name: string): boolean => {
-  return isAnyOf(rel, name) || rel === `http://www.iana.org/assignments/relation/${name}`
-}
-
-const whitespaceRunRegex = /\s{2,}/g
-
-// The target of the first link in a Link header whose rel includes "self".
-// See: https://www.rfc-editor.org/rfc/rfc8288#section-3.
-export const getLinkHeaderSelfUrl = (header: string | null): string | undefined => {
-  if (!header) {
-    return
-  }
-
-  try {
-    // The package trims in quadratic time, so a long run of whitespace is collapsed first.
-    const collapsedHeader = header.replace(whitespaceRunRegex, ' ')
-
-    for (const ref of LinkHeader.parse(collapsedHeader).refs) {
-      const target = trimString(ref.uri)
-
-      // An empty reference names the response URL itself, which is already matched.
-      if (!target) {
-        continue
-      }
-
-      // A link without a rel parameter has none, whatever the package's types say.
-      if (!ref.rel) {
-        continue
-      }
-
-      if (isRelation(ref.rel, 'self')) {
-        return target
-      }
-    }
-  } catch {}
-}
+import { addMissingScheme, decodePercent, parseUrl, stripWww } from 'trousse'
 
 export const createSignature = (
   object: object,
@@ -120,9 +16,9 @@ export const createSignature = (
   })
 }
 
-// Static, so no ReDoS risk. A URL token runs to the next quote, whitespace, angle bracket, backslash
-// or `}`. A `//` after a word character is a doubled slash in a path, and after a colon another
-// scheme, so neither starts a protocol-relative URL.
+// Static, so no ReDoS risk. A URL token runs to the next quote, whitespace, angle bracket,
+// backslash or `}`. A `//` after a word character is a doubled slash in a path, and after a colon
+// another scheme, so neither starts a protocol-relative URL.
 const urlSchemeRegex = /(?:https?:|(?<![\w:]))\/\//gi
 const urlDelimiterRegex = /[\s"'<>\\}]/g
 // The authority runs to the first `/`, `?` or `#`, and the match keeps that character so the parser
@@ -189,7 +85,6 @@ export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = f
       continue
     }
 
-    // Find the next delimiter with one regex search instead of a per-character test.
     urlDelimiterRegex.lastIndex = start
 
     const delimiterMatch = urlDelimiterRegex.exec(decodedText)
@@ -216,26 +111,4 @@ export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = f
   result += decodedText.slice(lastIndex)
 
   return result.replace(trailingSlashRegex, '$1$2')
-}
-
-// onError is where errors get reported, so one it throws has nowhere to go and is swallowed, as
-// is the rejection of an onError that is async.
-export const reportError = (
-  onError: OnErrorFn | undefined,
-  error: unknown,
-  context: ErrorContext,
-): void => {
-  const swallowRejection = async (promise: Promise<unknown>): Promise<void> => {
-    try {
-      await promise
-    } catch {}
-  }
-
-  try {
-    const result: unknown = onError?.(error, context)
-
-    if (result instanceof Promise) {
-      void swallowRejection(result)
-    }
-  } catch {}
 }
