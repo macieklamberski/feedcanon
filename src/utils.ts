@@ -1,9 +1,13 @@
 import LinkHeader from 'http-link-header'
 import type { MaybePromise } from 'trousse'
 import { addMissingScheme, decodePercent, isAnyOf, parseUrl, stripWww, trimString } from 'trousse'
-import type { Probe, Rewrite } from './types.js'
+import type { ErrorContext, OnErrorFn, Probe, Rewrite } from './types.js'
 
-export const applyRewrites = (url: string, rewrites: Array<Rewrite>): string => {
+export const applyRewrites = (
+  url: string,
+  rewrites: Array<Rewrite>,
+  onError?: (error: unknown) => void,
+): string => {
   let parsed = parseUrl(url)
 
   if (!parsed) {
@@ -19,7 +23,9 @@ export const applyRewrites = (url: string, rewrites: Array<Rewrite>): string => 
     }
 
     return parsed.href
-  } catch {
+  } catch (error) {
+    onError?.(error)
+
     return url
   }
 }
@@ -30,6 +36,7 @@ export const applyProbes = async <T>(
   url: string,
   probes: Array<Probe>,
   testCandidate: (url: string) => MaybePromise<T | undefined>,
+  onError?: (error: unknown) => void,
 ): Promise<T | undefined> => {
   const parsed = parseUrl(url)
   let candidates: Array<string>
@@ -43,7 +50,9 @@ export const applyProbes = async <T>(
     // First matching probe wins.
     const probe = probes.find((probe) => probe.match(parsed))
     candidates = probe ? probe.getCandidates(parsed) : []
-  } catch {
+  } catch (error) {
+    onError?.(error)
+
     return
   }
 
@@ -207,4 +216,26 @@ export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = f
   result += decodedText.slice(lastIndex)
 
   return result.replace(trailingSlashRegex, '$1$2')
+}
+
+// onError is where errors get reported, so one it throws has nowhere to go and is swallowed, as
+// is the rejection of an onError that is async.
+export const reportError = (
+  onError: OnErrorFn | undefined,
+  error: unknown,
+  context: ErrorContext,
+): void => {
+  const swallowRejection = async (promise: Promise<unknown>): Promise<void> => {
+    try {
+      await promise
+    } catch {}
+  }
+
+  try {
+    const result: unknown = onError?.(error, context)
+
+    if (result instanceof Promise) {
+      void swallowRejection(result)
+    }
+  } catch {}
 }

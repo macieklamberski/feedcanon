@@ -22,6 +22,7 @@ export { mediumRewrite } from './rewrites/medium.js'
 export type {
   CleanUrlFn,
   DefaultParserResult,
+  ErrorContext,
   ExistsFn,
   FetchFn,
   FetchFnOptions,
@@ -29,6 +30,7 @@ export type {
   FetchFnResponse,
   FindCanonicalOptions,
   OnCanonicalFn,
+  OnErrorFn,
   OnExistsFn,
   OnFetchFn,
   OnMatchFn,

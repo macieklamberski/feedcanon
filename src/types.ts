@@ -74,6 +74,24 @@ export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = F
   data: FeedResponseData<TFeed, TResponse>,
 ) => void
 
+// Where findCanonical caught an error, and the URL it was working on.
+export type ErrorContext = {
+  phase:
+    | 'existsFn'
+    | 'parser'
+    | 'rewrite'
+    | 'probe'
+    | 'onFetch'
+    | 'onMatch'
+    | 'onExists'
+    | 'onCanonical'
+    | 'unknown'
+  url?: string
+}
+
+// Callback fired with each error findCanonical catches instead of passing on.
+export type OnErrorFn = (error: unknown, context: ErrorContext) => void
+
 // Options for findCanonical function.
 export type FindCanonicalOptions<
   TFeed = DefaultParserResult,
@@ -93,6 +111,7 @@ export type FindCanonicalOptions<
   onMatch?: OnMatchFn<TFeed, TResponse> // Called when a URL matches the initial response
   onExists?: OnExistsFn<TExisting> // Called when existsFn found the returned URL
   onCanonical?: OnCanonicalFn<TFeed, TResponse> // Called with the returned URL and its response
+  onError?: OnErrorFn // Called with an error thrown by existsFn, a callback, the parser, a rewrite or a probe
 }
 
 // Options for fetch function.
