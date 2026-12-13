@@ -9,6 +9,7 @@ import {
   isPresent,
   normalizeUrl,
   parseUrl,
+  repairUrl,
   resolveFeedScheme,
   resolveUrl,
   setKey,
@@ -94,6 +95,7 @@ const resolveCanonical = async (
   const {
     parser = defaultParser,
     fetchFn = defaultFetch,
+    repairUrlFn = repairUrl,
     cleanUrlFn = (url: string) => url,
     existsFn,
     tiers = defaultTiers,
@@ -111,21 +113,8 @@ const resolveCanonical = async (
     maxHops = maxHopsOption
   }
 
-  // For URLs a person or markup wrote: the input URL and the feed's self link. resolveUrl repairs
-  // schemes, resolves relative paths and decodes character references. A URL a server sent is
-  // not repaired that way: it goes through parseHttpUrl.
-  const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
-    const resolved = resolveUrl(url, baseUrl)
-
-    if (!resolved) {
-      return
-    }
-
-    return applyRewrites(resolved, rewrites)
-  }
-
-  // A response or redirect URL is already final, and resolveUrl would decode character references
-  // in it, turning `/a&amp;b` into a URL that was never fetched.
+  // A response or redirect URL is already final, and repairUrlFn would decode character
+  // references in it, turning `/a&amp;b` into a URL that was never fetched.
   const parseHttpUrl = (url: string, baseUrl?: string): string | undefined => {
     const parsed = parseUrl(url, baseUrl)
 
@@ -134,6 +123,19 @@ const resolveCanonical = async (
     }
 
     return parsed.href
+  }
+
+  // For URLs a person or markup wrote: the input URL and the feed's self link. repairUrlFn runs
+  // before the resolve, which refuses a scheme typo such as `httpss://`. A URL a server sent is
+  // not repaired: it goes through parseHttpUrl.
+  const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
+    const resolved = resolveUrl(repairUrlFn(url, baseUrl), baseUrl)
+
+    if (!resolved) {
+      return
+    }
+
+    return applyRewrites(resolved, rewrites)
   }
 
   // For URLs a server sent that are fetched next: the Link header self URL and tier candidates.

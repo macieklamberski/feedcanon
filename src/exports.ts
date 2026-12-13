@@ -20,6 +20,7 @@ export { bloggerRewrite } from './rewrites/blogger.js'
 export { feedburnerRewrite } from './rewrites/feedburner.js'
 export { mediumRewrite } from './rewrites/medium.js'
 export type {
+  CleanUrlFn,
   DefaultParserResult,
   ExistsFn,
   FetchFn,
@@ -33,6 +34,7 @@ export type {
   OnMatchFn,
   ParserAdapter,
   Probe,
+  RepairUrlFn,
   Rewrite,
   Tier,
 } from './types.js'

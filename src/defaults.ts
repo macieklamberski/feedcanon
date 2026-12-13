@@ -170,7 +170,8 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return href
     }
 
-    return resolveUrl(href, baseUrl)
+    // A self href the join refuses, such as `httpss://`, stays as written for repairUrlFn to fix.
+    return resolveUrl(href, baseUrl) ?? href
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in
