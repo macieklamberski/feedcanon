@@ -1,4 +1,6 @@
-import type { MaybePromise, NormalizeOptions, Nullish } from 'trousse'
+import type { CleanUrlFn, MaybePromise, NormalizeOptions, Nullish, RepairUrlFn } from 'trousse'
+
+export type { CleanUrlFn, RepairUrlFn } from 'trousse'
 
 // Default feed type from feedsmith parser. Uses inline typeof import() because tsdown strips
 // `import type` in .d.ts files, breaking type resolution. Can be simplified once feedsmith exports
@@ -71,12 +73,6 @@ export type OnExistsFn<T> = (data: ExistsData<T>) => void
 export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = FetchFnResponse> = (
   data: FeedResponseData<TFeed, TResponse>,
 ) => void
-
-// Repairs a URL a person or markup wrote before it is resolved, as trousse's repairUrl does.
-export type RepairUrlFn = (url: string, baseUrl?: string) => string
-
-// Cleans a URL before candidate generation, such as stripping tracking params.
-export type CleanUrlFn = (url: string) => string
 
 // Options for findCanonical function.
 export type FindCanonicalOptions<
