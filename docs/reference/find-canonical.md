@@ -34,10 +34,11 @@ Finds the canonical URL for a given feed URL by fetching, parsing, and testing U
 | `onMatch` | [`OnMatchFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback when URL matches. See [Using Callbacks](/guides/callbacks#onmatch) |
 | `onExists` | [`OnExistsFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback when URL exists. See [Using Callbacks](/guides/callbacks#onexists) |
 | `onCanonical` | [`OnCanonicalFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback with the returned URL and the response that served it, the place to read the canonical response. See [Using Callbacks](/guides/callbacks#oncanonical) |
+| `onError` | [`OnErrorFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) |  | Callback with each error the lookup catches, and an `ErrorContext` naming the `phase` it came from and the `url` it was working on. An error `onError` throws is ignored |
 
 #### Returns
 
-`Promise<string | undefined>`: The canonical URL, or `undefined` if the feed is invalid or unreachable. An error thrown by `repairUrlFn` or `cleanUrlFn` rejects the promise with that error. An error thrown by any other option you pass in, such as `existsFn` or `onMatch`, resolves to `undefined` as well. A few errors only skip one step and the lookup carries on: a rewrite or probe that throws, and a parser that throws on a candidate's body.
+`Promise<string | undefined>`: The canonical URL, or `undefined` if the feed is invalid or unreachable. An error thrown by `repairUrlFn` or `cleanUrlFn` rejects the promise with that error and is not passed to `onError`. An error thrown by any other option you pass in, such as `existsFn` or `onMatch`, resolves to `undefined` as well, and goes to `onError`. A few errors only skip one step and the lookup carries on: a rewrite or probe that throws, and a parser that throws on a candidate's body. These go to `onError` too. A `fetchFn` that throws is a failed request and is not reported.
 
 #### Example
 

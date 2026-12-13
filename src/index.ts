@@ -19,12 +19,14 @@ import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
 import type {
   CleanUrlFn,
   DefaultParserResult,
+  ErrorContext,
+  ExistsFn,
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
   RepairUrlFn,
 } from './types.js'
-import { applyProbes, applyRewrites, getLinkHeaderSelfUrl } from './utils.js'
+import { applyProbes, applyRewrites, getLinkHeaderSelfUrl, reportError } from './utils.js'
 
 // A URL findCanonical returns, with the existsFn data when existsFn knows it, and the response
 // that served it, with its feed.
@@ -73,7 +75,7 @@ export function findCanonical<
 
 // Implementation uses 'any' for TFeed to avoid variance issues with parser default. Type safety is
 // enforced by the overload signatures above. An error thrown by repairUrlFn or cleanUrlFn reaches
-// the caller. One thrown by existsFn or a callback resolves to undefined, like any other failure.
+// the caller. One thrown by existsFn or a callback resolves to undefined and goes to onError.
 export async function findCanonical(
   inputUrl: string,
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
@@ -102,28 +104,60 @@ export async function findCanonical(
     }
   }
 
+  // Set when existsFn or a callback throws, so the catch below reports where the error came from.
+  let errorContext: ErrorContext | undefined
+
+  const runCallback = (phase: ErrorContext['phase'], url: string, callback: () => void): void => {
+    try {
+      callback()
+    } catch (error) {
+      errorContext = { phase, url }
+      throw error
+    }
+  }
+
+  const guardedExistsFn: ExistsFn = async (url) => {
+    try {
+      return await options?.existsFn?.(url)
+    } catch (error) {
+      errorContext = { phase: 'existsFn', url }
+      throw error
+    }
+  }
+
   try {
     const result = await resolveCanonical(inputUrl, {
       ...options,
       repairUrlFn: guardedRepairUrlFn,
       cleanUrlFn: guardedCleanUrlFn,
+      existsFn: options?.existsFn ? guardedExistsFn : undefined,
+      onFetch: (data) => {
+        runCallback('onFetch', data.url, () => options?.onFetch?.(data))
+      },
+      onMatch: (data) => {
+        runCallback('onMatch', data.url, () => options?.onMatch?.(data))
+      },
     })
 
     if (!result) {
       return
     }
 
-    if (isPresent(result.data)) {
-      options?.onExists?.({ url: result.url, data: result.data })
+    const { url, data, response, feed } = result
+
+    if (isPresent(data)) {
+      runCallback('onExists', url, () => options?.onExists?.({ url, data }))
     }
 
-    options?.onCanonical?.({ url: result.url, response: result.response, feed: result.feed })
+    runCallback('onCanonical', url, () => options?.onCanonical?.({ url, response, feed }))
 
-    return result.url
+    return url
   } catch (error) {
     if (hasHookThrown) {
       throw error
     }
+
+    reportError(options?.onError, error, errorContext ?? { phase: 'unknown' })
   }
 }
 
@@ -143,7 +177,15 @@ const resolveCanonical = async (
     maxHops: maxHopsOption,
     onFetch,
     onMatch,
+    onError,
   } = options
+
+  // A rewrite that throws leaves the URL as it was.
+  const rewriteUrl = (url: string): string => {
+    return applyRewrites(url, rewrites, (error) => {
+      reportError(onError, error, { phase: 'rewrite', url })
+    })
+  }
 
   // Infinity would never run out, so only a finite number replaces the default.
   let maxHops = 20
@@ -174,7 +216,7 @@ const resolveCanonical = async (
       return
     }
 
-    return applyRewrites(resolved, rewrites)
+    return rewriteUrl(resolved)
   }
 
   // For URLs a server sent that are fetched next: the Link header self URL and tier candidates.
@@ -185,7 +227,7 @@ const resolveCanonical = async (
       return
     }
 
-    return applyRewrites(parsed, rewrites)
+    return rewriteUrl(parsed)
   }
 
   // Phase 1: Initial fetch.
@@ -294,7 +336,9 @@ const resolveCanonical = async (
 
   try {
     initialResponseFeed = await parser.parse(initialResponseBody)
-  } catch {
+  } catch (error) {
+    reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
+
     return
   }
 
@@ -326,7 +370,16 @@ const resolveCanonical = async (
   // HTTP field, not markup, so its URL is parsed without decoding character references.
   // See: https://www.w3.org/TR/websub/#discovery.
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
-  const feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl)
+  let feedSelfUrl: string | undefined
+
+  try {
+    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl)
+  } catch (error) {
+    reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
+
+    return
+  }
+
   const declaredSelfUrls: Array<string | undefined> = []
 
   if (linkHeaderSelfUrl) {
@@ -370,7 +423,9 @@ const resolveCanonical = async (
 
     try {
       comparedResponseFeed = await parser.parse(comparedResponseBody)
-    } catch {
+    } catch (error) {
+      reportError(onError, error, { phase: 'parser', url: comparedResponseUrl })
+
       return false
     }
 
@@ -401,7 +456,9 @@ const resolveCanonical = async (
       )
 
       return initialResponseSignature === comparedResponseSignature
-    } catch {
+    } catch (error) {
+      reportError(onError, error, { phase: 'parser', url: comparedResponseUrl })
+
       return false
     }
   }
@@ -571,7 +628,7 @@ const resolveCanonical = async (
     requestUrl: string,
     response: FetchFnResponse,
   ): Promise<CanonicalResult> => {
-    const rewrittenUrl = applyRewrites(fetchedUrl, rewrites)
+    const rewrittenUrl = rewriteUrl(fetchedUrl)
 
     if (rewrittenUrl === fetchedUrl) {
       return adoptCleanedUrl(fetchedUrl, requestUrl, response)
@@ -586,7 +643,7 @@ const resolveCanonical = async (
     const targetUrl = getFetchedSourceUrl(rewrittenResponse, rewrittenUrl) ?? rewrittenUrl
 
     // A target the rewrites would change again undoes the rewrite, so the rewritten URL is kept.
-    if (targetUrl === rewrittenUrl || applyRewrites(targetUrl, rewrites) !== targetUrl) {
+    if (targetUrl === rewrittenUrl || rewriteUrl(targetUrl) !== targetUrl) {
       return adoptCleanedUrl(rewrittenUrl, rewrittenUrl, rewrittenResponse)
     }
 
@@ -754,7 +811,9 @@ const resolveCanonical = async (
 
   // Phase 4: Apply URL probes.
   // Test alternate URL forms (e.g., WordPress query param -> path conversion).
-  const probeResult = await applyProbes(candidateSource.url, probes, async (candidateUrl) => {
+  const probeSourceUrl = candidateSource.url
+
+  const testProbeCandidate = async (candidateUrl: string): Promise<CanonicalResult | undefined> => {
     // A probe hands over a string of its own making, so it is parsed like any URL a server sent.
     const probeUrl = parseHttpUrl(candidateUrl)
 
@@ -767,6 +826,10 @@ const resolveCanonical = async (
     if (response) {
       return adoptResponseUrl(response, probeUrl)
     }
+  }
+
+  const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
+    reportError(onError, error, { phase: 'probe', url: probeSourceUrl })
   })
 
   if (isPresent(probeResult?.data)) {
@@ -996,7 +1059,7 @@ const resolveCanonical = async (
         }
 
         const httpsFinalUrl = upgradeScheme(finalUrl)
-        const rewrittenFinalUrl = applyRewrites(httpsFinalUrl, rewrites)
+        const rewrittenFinalUrl = rewriteUrl(httpsFinalUrl)
 
         // Each form is tested alone, most wanted first: one that serves the feed but ends on
         // http must not end the search.

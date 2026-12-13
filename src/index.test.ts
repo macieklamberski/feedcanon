@@ -6,6 +6,7 @@ import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
 import type {
+  ErrorContext,
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
@@ -5786,6 +5787,322 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBeUndefined()
+      })
+    })
+
+    describe('onError', () => {
+      type Report = { error: unknown; context: ErrorContext }
+
+      it('should report an error existsFn throws', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('DB connection failed')
+        const expected: Array<Report> = [
+          { error, context: { phase: 'existsFn', url: 'https://example.com/feed' } },
+        ]
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          existsFn: () => {
+            throw error
+          },
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: createMockParser(undefined),
+        })
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
+      })
+
+      it('should report an error an async existsFn rejects with', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('DB connection failed')
+        const expected: Array<Report> = [
+          { error, context: { phase: 'existsFn', url: 'https://example.com/feed' } },
+        ]
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          existsFn: () => Promise.reject(error),
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: createMockParser(undefined),
+        })
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
+      })
+
+      it('should report an error a callback throws', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Callback error')
+        const expected: Array<Report> = [
+          { error, context: { phase: 'onMatch', url: 'https://example.com/feed' } },
+        ]
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onMatch: () => {
+            throw error
+          },
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: createMockParser(undefined),
+        })
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
+      })
+
+      it('should report an error onCanonical throws', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Callback error')
+        const expected: Array<Report> = [
+          { error, context: { phase: 'onCanonical', url: 'https://example.com/feed' } },
+        ]
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onCanonical: () => {
+            throw error
+          },
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: createMockParser(undefined),
+        })
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
+      })
+
+      it('should report an error the parser throws on the initial body', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Malformed feed')
+        const expected: Array<Report> = [
+          { error, context: { phase: 'parser', url: 'https://example.com/feed' } },
+        ]
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: {
+            parse: () => {
+              throw error
+            },
+            getSelfUrl: () => undefined,
+            getSignature: () => 'Test',
+          },
+        })
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
+      })
+
+      it('should report an error the parser throws on a candidate body and keep searching', async () => {
+        const value = 'https://www.example.com/feed'
+        const error = new Error('Malformed feed')
+        const expected: { url: string; reports: Array<Report> } = {
+          url: 'https://www.example.com/feed',
+          reports: [{ error, context: { phase: 'parser', url: 'https://example.com/feed' } }],
+        }
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/feed': { body: '<feed>www</feed>' },
+            'https://example.com/feed': { body: '<feed>bare</feed>' },
+          }),
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: {
+            parse: (body) => {
+              if (body === '<feed>bare</feed>') {
+                throw error
+              }
+
+              return body
+            },
+            getSelfUrl: () => undefined,
+            getSignature: (parsed) => parsed,
+          },
+        })
+        const url = await findCanonical(value, options)
+
+        expect({ url, reports }).toEqual(expected)
+      })
+
+      it('should report an error a rewrite throws and keep the URL', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Rewrite error')
+        const expected: { url: string; phases: Array<ErrorContext['phase']> } = {
+          url: 'https://example.com/feed',
+          phases: ['rewrite'],
+        }
+        const reports: Array<Report> = []
+        const throwingRewrite: Rewrite = {
+          match: () => {
+            throw error
+          },
+          rewrite: (url) => url,
+        }
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          rewrites: [throwingRewrite],
+          parser: createMockParser(undefined),
+        })
+        const url = await findCanonical(value, options)
+        const phases = [...new Set(reports.map((report) => report.context.phase))]
+
+        expect({ url, phases }).toEqual(expected)
+      })
+
+      it('should report an error a probe throws and keep the URL', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Probe error')
+        const expected: { url: string; reports: Array<Report> } = {
+          url: 'https://example.com/feed',
+          reports: [{ error, context: { phase: 'probe', url: 'https://example.com/feed' } }],
+        }
+        const reports: Array<Report> = []
+        const throwingProbe: Probe = {
+          match: () => {
+            throw error
+          },
+          getCandidates: () => [],
+        }
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          probes: [throwingProbe],
+          parser: createMockParser(undefined),
+        })
+        const url = await findCanonical(value, options)
+
+        expect({ url, reports }).toEqual(expected)
+      })
+
+      it('should return undefined when an error is reported', async () => {
+        const value = 'https://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          existsFn: () => {
+            throw new Error('DB connection failed')
+          },
+          onError: () => {},
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+      })
+
+      it('should return undefined when onError throws', async () => {
+        const value = 'https://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          existsFn: () => {
+            throw new Error('DB connection failed')
+          },
+          onError: () => {
+            throw new Error('Reporter error')
+          },
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+      })
+
+      it('should keep the URL when onError throws on an error that skips one step', async () => {
+        const value = 'https://example.com/feed'
+        const throwingProbe: Probe = {
+          match: () => {
+            throw new Error('Probe error')
+          },
+          getCandidates: () => [],
+        }
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onError: () => {
+            throw new Error('Reporter error')
+          },
+          probes: [throwingProbe],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(value)
+      })
+
+      it('should return undefined when an async onError rejects', async () => {
+        const value = 'https://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          existsFn: () => {
+            throw new Error('DB connection failed')
+          },
+          onError: () => Promise.reject(new Error('Reporter error')),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+      })
+
+      it('should reject with the error a url hook throws and not report it', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Clean failed')
+        const reports: Array<unknown> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          cleanUrlFn: () => {
+            throw error
+          },
+          onError: (error) => {
+            reports.push(error)
+          },
+          parser: createMockParser(undefined),
+        })
+        const throwing = () => findCanonical(value, options)
+
+        await expect(throwing()).rejects.toBe(error)
+        expect(reports).toHaveLength(0)
       })
     })
 
