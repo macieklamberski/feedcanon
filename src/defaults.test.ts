@@ -815,6 +815,20 @@ describe('defaultParser', () => {
       expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
     })
 
+    it('should return self href as is when it does not resolve against xml:base', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="httpss://example.com/feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'httpss://example.com/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
+    })
+
     it('should keep absolute self href when xml:base is set', async () => {
       const value = `
         <?xml version="1.0"?>
