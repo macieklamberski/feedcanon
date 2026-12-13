@@ -7,14 +7,14 @@ title: Migrate from 2.x to 3.x
 This guide covers all breaking changes when upgrading from Feedcanon 2.x to 3.x. Each breaking change is detailed with specific upgrade steps and examples.
 
 > [!IMPORTANT]
-> Version 3.x requires Node.js 22 or later, and no longer exports URL utilities. Import them from [trousse](https://github.com/macieklamberski/trousse), which has held them since 2.x.
+> Version 3.x requires Node.js 22 or later and feedsmith 3.1 or later, and no longer exports URL utilities. Import them from [trousse](https://github.com/macieklamberski/trousse), which has held them since 2.x.
 
 ## Installation
 
 Update your package to the latest 3.x version:
 
 ```bash
-npm install feedcanon@latest
+npm install feedcanon@latest feedsmith@latest
 ```
 
 If you used the URL utilities, also install trousse:
@@ -28,6 +28,7 @@ npm install trousse
 Use this checklist to ensure a complete migration:
 
 - Upgrade to Node.js 22 or later
+- Upgrade feedsmith to 3.1 or later
 - Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
@@ -51,7 +52,7 @@ import { addMissingScheme, upgradeScheme, type NormalizeOptions } from 'trousse'
 
 #### Migration Steps
 1. Import every removed name from trousse
-2. Rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`
+2. Optionally rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`: the protocol names still work in trousse as deprecated aliases
 3. Read the next section if you used `normalizeUrl`
 4. If you used `resolveUrl`, read the [trousse 4.0.0 release notes](https://github.com/macieklamberski/trousse/releases/tag/v4.0.0): its `resolveUrl` no longer repairs URLs
 
@@ -109,7 +110,7 @@ const tier: Tier = {
 
 ### Errors From `cleanUrlFn` Reach the Caller
 
-In 2.x, an error thrown by `cleanUrlFn` made `findCanonical` resolve to `undefined`, as for an unreachable feed. In 3.x, the promise rejects with that error, so a broken cleaner is not mistaken for a broken feed. The new `repairUrlFn` option behaves the same way. An error thrown by `existsFn` or a callback still resolves to `undefined`.
+In 2.x, an error thrown by `cleanUrlFn` made `findCanonical` resolve to `undefined`, as for an unreachable feed. In 3.x, the promise rejects with that error, so a broken cleaner is not mistaken for a broken feed. The new `repairUrlFn` option behaves the same way. An error thrown by `existsFn` or a callback still resolves to `undefined`, and now also reaches the new `onError` option.
 
 #### Before (2.x)
 ```typescript
