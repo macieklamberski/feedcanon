@@ -7,7 +7,7 @@ title: Migrate from 2.x to 3.x
 This guide covers all breaking changes when upgrading from Feedcanon 2.x to 3.x. Each breaking change is detailed with specific upgrade steps and examples.
 
 > [!IMPORTANT]
-> Version 3.x no longer exports URL utilities. Import them from [trousse](https://github.com/macieklamberski/trousse), which has held them since 2.x.
+> Version 3.x requires Node.js 22 or later, and no longer exports URL utilities. Import them from [trousse](https://github.com/macieklamberski/trousse), which has held them since 2.x.
 
 ## Installation
 
@@ -27,6 +27,7 @@ npm install trousse
 
 Use this checklist to ensure a complete migration:
 
+- Upgrade to Node.js 22 or later
 - Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Run `repairUrl` before `resolveUrl` where you relied on `resolveUrl` to repair URLs
