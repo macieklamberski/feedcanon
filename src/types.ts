@@ -54,15 +54,33 @@ export type ExistsData<T> = {
   data: T
 }
 
+// The step of findCanonical a fetch or a match belongs to. A step's own lookups, such as the
+// rewritten or cleaned form of a URL it adopts, belong to it too.
+export type SearchPhase = 'initial' | 'selfUrl' | 'probe' | 'candidate' | 'httpsUpgrade'
+
+export type PhaseData = {
+  phase: SearchPhase
+}
+
+export type CompleteData = {
+  inputUrl: string
+  url: string | undefined // The URL findCanonical returns
+  fetchCount: number // Requests made, failed ones included
+  matchedUrls: Array<string> // URLs that served the same feed, in the order they matched
+}
+
 // Callback fired after each fetch operation.
 export type OnFetchFn<TResponse extends FetchFnResponse = FetchFnResponse> = (
-  data: FetchResponseData<TResponse>,
+  data: FetchResponseData<TResponse> & PhaseData,
 ) => void
 
 // Callback fired when a URL successfully matches the initial response.
 export type OnMatchFn<TFeed = unknown, TResponse extends FetchFnResponse = FetchFnResponse> = (
-  data: FeedResponseData<TFeed, TResponse>,
+  data: FeedResponseData<TFeed, TResponse> & PhaseData,
 ) => void
+
+// Callback fired once when findCanonical ends, whether it found a URL or not.
+export type OnCompleteFn = (data: CompleteData) => void
 
 // Callback fired when existsFn found the URL findCanonical returns.
 export type OnExistsFn<T> = (data: ExistsData<T>) => void
@@ -90,6 +108,7 @@ export type FindCanonicalOptions<
   onMatch?: OnMatchFn<TFeed, TResponse> // Called when a URL matches the initial response
   onExists?: OnExistsFn<TExisting> // Called when existsFn found the returned URL
   onCanonical?: OnCanonicalFn<TFeed, TResponse> // Called with the returned URL and its response
+  onComplete?: OnCompleteFn // Called once at the end, with or without a URL
 }
 
 // Options for fetch function.
