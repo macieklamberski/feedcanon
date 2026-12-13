@@ -19,7 +19,7 @@ In addition to the structural tiers, you can plug extra cleaning into the `clean
 
 ## Normalization Options
 
-Each tier accepts all of trousse's `NormalizeOptions` except `stripQueryParams`. The [trousse README](https://github.com/macieklamberski/trousse/blob/main/README.md#normalizeurl) lists every option and what it does. Tier options are not merged with any defaults: an option left out of a tier is off. The table shows the values the default Tier 2 uses, as a reference point:
+Each tier accepts all of trousse's `NormalizeOptions` except `stripQueryParams`, `stripRootSlash` and `normalizeUnicode`, which have no effect on a parsed candidate. The [trousse README](https://github.com/macieklamberski/trousse/blob/main/README.md#normalizeurl) lists every option and what it does. Tier options are not merged with any defaults: an option left out of a tier is off. The table shows the values the default Tier 2 uses, as a reference point:
 
 | Option | Default Tier 2 |
 |--------|----------------|
