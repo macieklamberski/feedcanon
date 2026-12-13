@@ -50,6 +50,16 @@ export default defineConfig({
     outline: {
       level: [2, 3],
     },
+    nav: [
+      {
+        text: 'v1.x',
+        items: [
+          { text: 'v3.x (Latest)', link: 'https://feedcanon.dev', target: '_self' },
+          { text: 'v2.x', link: 'https://v2.feedcanon.dev', target: '_self' },
+          { text: 'v1.x', link: 'https://v1.feedcanon.dev', target: '_self' },
+        ],
+      },
+    ],
     sidebar: [
       {
         text: 'Get Started',
