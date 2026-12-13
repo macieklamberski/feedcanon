@@ -12,7 +12,8 @@ import {
 } from 'trousse'
 import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
-import { createSignature, isRelation, neutralizeUrls } from './utils.js'
+import { isRelation } from './utils/links.js'
+import { createSignature, neutralizeUrls } from './utils/signatures.js'
 
 export const defaultNormalizeOptions: NormalizeOptions = {
   stripScheme: true,

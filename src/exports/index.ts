@@ -1,13 +1,13 @@
+export { findCanonical } from '../canonical.js'
 export {
   defaultFetch,
   defaultParser,
   defaultTiers,
-} from './defaults.js'
-export { findCanonical } from './index.js'
-export { wordpressProbe } from './probes/wordpress.js'
-export { bloggerRewrite } from './rewrites/blogger.js'
-export { feedburnerRewrite } from './rewrites/feedburner.js'
-export { mediumRewrite } from './rewrites/medium.js'
+} from '../defaults.js'
+export { wordpressProbe } from '../probes/wordpress.js'
+export { bloggerRewrite } from '../rewrites/blogger.js'
+export { feedburnerRewrite } from '../rewrites/feedburner.js'
+export { mediumRewrite } from '../rewrites/medium.js'
 export type {
   CleanUrlFn,
   DefaultParserResult,
@@ -28,4 +28,4 @@ export type {
   RepairUrlFn,
   Rewrite,
   Tier,
-} from './types.js'
+} from '../types.js'

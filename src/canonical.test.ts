@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, spyOn } from 'bun:test'
 import { sleep } from 'trousse'
+import { findCanonical } from './canonical.js'
 import { defaultParser } from './defaults.js'
-import { findCanonical } from './index.js'
 import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'

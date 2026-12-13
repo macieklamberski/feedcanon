@@ -26,7 +26,9 @@ import type {
   ParserAdapter,
   RepairUrlFn,
 } from './types.js'
-import { applyProbes, applyRewrites, getLinkHeaderSelfUrl, reportError } from './utils.js'
+import { reportError } from './utils/errors.js'
+import { getLinkHeaderSelfUrl } from './utils/links.js'
+import { applyProbes, applyRewrites } from './utils/urls.js'
 
 // A URL findCanonical returns, with the existsFn data when existsFn knows it, and the response
 // that served it, with its feed.
