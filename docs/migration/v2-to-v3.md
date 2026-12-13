@@ -28,9 +28,8 @@ npm install trousse
 Use this checklist to ensure a complete migration:
 
 - Upgrade to Node.js 22 or later
-- Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
+- Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
-- Run `repairUrl` before `resolveUrl` where you relied on `resolveUrl` to repair URLs
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
 - Catch errors around `findCanonical` if your `cleanUrlFn` can throw
 
@@ -53,7 +52,8 @@ import { addMissingScheme, upgradeScheme, type NormalizeOptions } from 'trousse'
 #### Migration Steps
 1. Import every removed name from trousse
 2. Rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`
-3. Read the next two sections if you used `normalizeUrl` or `resolveUrl`
+3. Read the next section if you used `normalizeUrl`
+4. If you used `resolveUrl`, read the [trousse 4.0.0 release notes](https://github.com/macieklamberski/trousse/releases/tag/v4.0.0): its `resolveUrl` no longer repairs URLs
 
 ### `normalizeUrl` Has No Default Options
 
@@ -79,35 +79,6 @@ normalizeUrl('https://www.example.com/feed/?b=2&a=1#top', defaultNormalizeOption
 #### Migration Steps
 1. Where you called `normalizeUrl` without options, pass `defaultNormalizeOptions` from `feedcanon/defaults`
 2. Where you passed options, import `normalizeUrl` from trousse and keep the call as it is
-
-### `resolveUrl` No Longer Repairs URLs
-
-Feedcanon 3.x is built on trousse 4, which splits the old `resolveUrl` in two. `repairUrl` fixes a URL a person or markup wrote: blank edges, HTML character references, feed schemes such as `feed://`, typos in the scheme and a missing scheme. `resolveUrl` only joins a relative URL to its base and returns `undefined` for anything that is not an http or https URL. An absolute URL comes back as written, not parsed.
-
-#### Before (2.x)
-```typescript
-import { resolveUrl } from 'feedcanon'
-
-resolveUrl('feed://example.com/rss.xml')
-// 'https://example.com/rss.xml'
-```
-
-#### After (3.x)
-```typescript
-import { repairUrl, resolveUrl } from 'trousse'
-
-resolveUrl(repairUrl('feed://example.com/rss.xml'))
-// 'https://example.com/rss.xml'
-
-resolveUrl('feed://example.com/rss.xml')
-// undefined
-```
-
-#### Migration Steps
-1. Replace `resolveUrl(url, base)` with `resolveUrl(repairUrl(url, base), base)` where the URL comes from a person or markup
-2. Run `repairUrl` once per URL: it decodes character references, so a second pass can change the URL
-
-`findCanonical` repairs the input URL and the feed's self URL the same way, through the new `repairUrlFn` option, so its results do not change.
 
 ### `stripRootSlash` and `normalizeUnicode` Removed from Tiers
 
