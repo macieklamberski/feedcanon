@@ -36,7 +36,7 @@ getSelfUrl: (feed: Feed, responseUrl?: string, repairUrlFn?: RepairUrlFn) => str
 
 The `responseUrl` argument is the URL the feed was fetched from. A relative self URL is resolved against it afterwards, so most parsers can ignore it. The default parser uses it to resolve the self link against the feed's `xml:base` first ([RFC 4287 §2](https://www.rfc-editor.org/rfc/rfc4287#section-2)). Called without it, the default parser applies only an absolute `xml:base`. Feedsmith keeps only the `xml:base` on the root element, so a base set on the channel or on the link itself is ignored.
 
-The `repairUrlFn` argument is the `repairUrlFn` option of [`findCanonical`](/reference/find-canonical). The default parser repairs the self link with it before joining it to `xml:base`, since a broken link such as `http//example.com/feed.xml` would otherwise join as a path under the base. The URL a parser returns is repaired again afterwards, so a parser that joins nothing can ignore it.
+The `repairUrlFn` argument is the `repairUrlFn` option of [`findCanonical`](/reference/find-canonical). `getSelfUrl` returns the self URL repaired with it, and `findCanonical` only resolves what it returns, so the URL is repaired once. The default parser repairs the self link before joining it to `xml:base`, since a broken link such as `http//example.com/feed.xml` would otherwise join as a path under the base. A custom parser that returns the link as written gets no repair.
 
 A self link in the response's `Link` header takes precedence. This one is tried only when that one fails validation.
 
@@ -70,7 +70,13 @@ const rssParser = new Parser()
 const url = await findCanonical('https://example.com/feed', {
   parser: {
     parse: (body) => rssParser.parseString(body).catch(() => undefined),
-    getSelfUrl: (feed) => feed.feedUrl,
+    getSelfUrl: (feed, responseUrl, repairUrlFn) => {
+      if (!feed.feedUrl || !repairUrlFn) {
+        return feed.feedUrl
+      }
+
+      return repairUrlFn(feed.feedUrl, responseUrl)
+    },
     getSignature: (feed) => {
       return JSON.stringify({
         title: feed.title,

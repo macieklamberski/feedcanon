@@ -7,7 +7,8 @@ export type { CleanUrlFn, RepairUrlFn } from 'trousse'
 // a ParsedFeed type directly.
 export type DefaultParserResult = ReturnType<typeof import('feedsmith').parseFeed<string>>
 
-// Parser adapter interface for generic feed parser support.
+// Parser adapter interface for generic feed parser support. getSelfUrl returns the self URL repaired
+// with the repairUrlFn it gets, since findCanonical only resolves it.
 export type ParserAdapter<T> = {
   parse: (body: string) => MaybePromise<T | undefined>
   getSelfUrl: (parsed: T, responseUrl?: string, repairUrlFn?: RepairUrlFn) => string | undefined
