@@ -4,8 +4,9 @@ import {
   feedMimeTypes,
   genericFeedMimeTypes,
   getOrigin,
-  isHttpUrl,
+  isRelation,
   type NormalizeOptions,
+  parseHttpUrl,
   parseUrl,
   type ResolveUrlFn,
   repairUrl,
@@ -14,7 +15,6 @@ import {
 } from 'trousse'
 import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
-import { isRelation } from './utils/links.js'
 import { createSignature, neutralizeUrls } from './utils/signatures.js'
 
 export const defaultNormalizeOptions: NormalizeOptions = {
@@ -102,10 +102,10 @@ export const defaultFetch: FetchFn = async (url, options) => {
 
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
-    const locationUrl = parseUrl(location, requestUrl)
-
     // A redirect is followed only to another http or https URL, never to data: or file:.
-    if (!locationUrl || !isHttpUrl(locationUrl)) {
+    const locationUrl = parseHttpUrl(location, requestUrl)
+
+    if (!locationUrl) {
       throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
     }
 

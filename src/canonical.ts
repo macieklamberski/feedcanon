@@ -1,15 +1,16 @@
 import {
   addMissingScheme,
   type ComposedUrlHooks,
+  callQuietly,
   composeUrlHooks,
   createUrlSpellings,
   createUrlVariants,
   isFiniteNumber,
   isFunction,
-  isHttpUrl,
   isNullish,
   isPresent,
   normalizeUrl,
+  parseHttpUrl,
   parseUrl,
   type ResolveUrlFn,
   resolveFeedScheme,
@@ -26,7 +27,6 @@ import type {
   FindCanonicalOptions,
   ParserAdapter,
 } from './types.js'
-import { reportError } from './utils/errors.js'
 import { getLinkHeaderSelfUrl } from './utils/links.js'
 import { applyProbes, applyRewrites } from './utils/urls.js'
 
@@ -98,7 +98,7 @@ export async function findCanonical(
     cleanUrlFn: options?.cleanUrlFn,
     onThrow: (error, { hook, url }) => {
       if (isReportedHook(hook)) {
-        reportError(options?.onError, error, { phase: hook, url })
+        callQuietly(options?.onError, error, { phase: hook, url })
       }
     },
   })
@@ -151,7 +151,7 @@ export async function findCanonical(
 
     return url
   } catch (error) {
-    reportError(options?.onError, error, errorContext ?? { phase: 'unknown' })
+    callQuietly(options?.onError, error, errorContext ?? { phase: 'unknown' })
   }
 }
 
@@ -176,7 +176,7 @@ const resolveCanonical = async (
   // A rewrite that throws leaves the URL as it was.
   const rewriteUrl = (url: string): string => {
     return applyRewrites(url, rewrites, (error) => {
-      reportError(onError, error, { phase: 'rewrite', url })
+      callQuietly(onError, error, { phase: 'rewrite', url })
     })
   }
 
@@ -190,19 +190,13 @@ const resolveCanonical = async (
   // A response or redirect URL is already final, and repairUrlFn would decode character
   // references in it, turning `/a&amp;b` into a URL that was never fetched. The Link header self
   // URL is the exception: a server copies it from the feed's markup, so it is repaired like one.
-  const parseHttpUrl = (url: string, baseUrl?: string): string | undefined => {
-    const parsed = parseUrl(url, baseUrl)
-
-    if (!parsed || !isHttpUrl(parsed)) {
-      return
-    }
-
-    return parsed.href
+  const parseHttpHref = (url: string): string | undefined => {
+    return parseHttpUrl(url)?.href
   }
 
   // For the input URL and the Link header self URL. repairUrlFn runs before the resolve, which
   // refuses a scheme typo such as `httpss://`. A response or redirect URL is not repaired: it goes
-  // through parseHttpUrl.
+  // through parseHttpHref.
   const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
     const resolved = hooks.repairAndResolveUrl(url, baseUrl)
 
@@ -263,7 +257,7 @@ const resolveCanonical = async (
   // Fetch a URL and report it to onFetch. Returns the response only when it is a 2xx.
   const fetchSuccess = async (url: string): Promise<FetchFnResponse | undefined> => {
     // A rewrite or a probe can hand over anything, and only an http URL is ever requested.
-    if (!parseHttpUrl(url)) {
+    if (!parseHttpHref(url)) {
       return
     }
 
@@ -285,7 +279,7 @@ const resolveCanonical = async (
     // A fetchFn that lists no redirects still shows one when the response ended elsewhere.
     let redirectCount = response.redirects?.length ?? 0
 
-    if (redirectCount === 0 && parseHttpUrl(response.url) !== url) {
+    if (redirectCount === 0 && parseHttpHref(response.url) !== url) {
       redirectCount = 1
     }
 
@@ -314,7 +308,7 @@ const resolveCanonical = async (
     return
   }
 
-  const initialResponseUrlRaw = parseHttpUrl(initialResponse.url)
+  const initialResponseUrlRaw = parseHttpHref(initialResponse.url)
 
   if (!initialResponseUrlRaw) {
     return
@@ -341,7 +335,7 @@ const resolveCanonical = async (
   try {
     initialResponseFeed = await parser.parse(initialResponseBody)
   } catch (error) {
-    reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
+    callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
   }
@@ -383,7 +377,7 @@ const resolveCanonical = async (
       resolveParserUrl,
     )
   } catch (error) {
-    reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
+    callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
   }
@@ -432,7 +426,7 @@ const resolveCanonical = async (
     try {
       comparedResponseFeed = await parser.parse(comparedResponseBody)
     } catch (error) {
-      reportError(onError, error, { phase: 'parser', url: comparedResponseUrl })
+      callQuietly(onError, error, { phase: 'parser', url: comparedResponseUrl })
 
       return false
     }
@@ -465,7 +459,7 @@ const resolveCanonical = async (
 
       return initialResponseSignature === comparedResponseSignature
     } catch (error) {
-      reportError(onError, error, { phase: 'parser', url: comparedResponseUrl })
+      callQuietly(onError, error, { phase: 'parser', url: comparedResponseUrl })
 
       return false
     }
@@ -487,7 +481,7 @@ const resolveCanonical = async (
 
   // Whether a URL is http: the final URL a response landed on, or the URL a result is kept under.
   const isServedOverHttp = (url: string): boolean => {
-    return !!parseHttpUrl(url)?.startsWith('http://')
+    return !!parseHttpHref(url)?.startsWith('http://')
   }
 
   // The URL a response fetched for requestUrl is kept under. A response that ends at requestUrl,
@@ -497,7 +491,7 @@ const resolveCanonical = async (
     response: FetchFnResponse,
     requestUrl: string,
   ): string | undefined => {
-    if (parseHttpUrl(response.url) === requestUrl) {
+    if (parseHttpHref(response.url) === requestUrl) {
       return requestUrl
     }
 
@@ -508,7 +502,7 @@ const resolveCanonical = async (
       return !permanentRedirectStatuses.includes(redirect.status)
     })
 
-    return parseHttpUrl(temporaryRedirect?.url ?? response.url)
+    return parseHttpHref(temporaryRedirect?.url ?? response.url)
   }
 
   // Phases can adopt the same URL again, so each URL is looked up in existsFn once.
@@ -612,7 +606,7 @@ const resolveCanonical = async (
 
     // A response kept under the URL before a temporary redirect was served by its final URL too.
     // A final URL existsFn knows wins, so a feed stored under it is not stored twice.
-    const finalUrl = parseHttpUrl(result.response.url)
+    const finalUrl = parseHttpHref(result.response.url)
 
     if (!finalUrl) {
       return result
@@ -823,7 +817,7 @@ const resolveCanonical = async (
 
   const testProbeCandidate = async (candidateUrl: string): Promise<CanonicalResult | undefined> => {
     // A probe hands over a string of its own making, so it is parsed like any URL a server sent.
-    const probeUrl = parseHttpUrl(candidateUrl)
+    const probeUrl = parseHttpHref(candidateUrl)
 
     if (!probeUrl) {
       return
@@ -837,7 +831,7 @@ const resolveCanonical = async (
   }
 
   const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
-    reportError(onError, error, { phase: 'probe', url: probeSourceUrl })
+    callQuietly(onError, error, { phase: 'probe', url: probeSourceUrl })
   })
 
   if (isPresent(probeResult?.data)) {
@@ -961,7 +955,7 @@ const resolveCanonical = async (
     for (const tier of tiers) {
       for (const url of baseUrls) {
         // A tier can strip the scheme, and the parser accepts only absolute URLs.
-        const candidateUrl = parseHttpUrl(addMissingScheme(normalizeUrl(url, tier)))
+        const candidateUrl = parseHttpHref(addMissingScheme(normalizeUrl(url, tier)))
 
         if (candidateUrl) {
           candidateUrls.add(rewriteUrl(candidateUrl))
@@ -1060,7 +1054,7 @@ const resolveCanonical = async (
       }
 
       for (const endUrl of endUrls) {
-        const finalUrl = parseHttpUrl(endUrl)
+        const finalUrl = parseHttpHref(endUrl)
 
         if (!finalUrl) {
           continue

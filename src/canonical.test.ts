@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it, spyOn } from 'bun:test'
+import { runInNewContext } from 'node:vm'
 import { resolveUrl, sleep } from 'trousse'
 import { findCanonical } from './canonical.js'
 import { defaultParser } from './defaults.js'
@@ -6168,6 +6169,22 @@ describe('findCanonical', () => {
             throw new Error('DB connection failed')
           },
           onError: () => Promise.reject(new Error('Reporter error')),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
+      })
+
+      it('should return undefined when onError rejects with a promise from another realm', async () => {
+        const value = 'https://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          existsFn: () => {
+            throw new Error('DB connection failed')
+          },
+          onError: () => runInNewContext('Promise.reject(new Error("Reporter error"))'),
           parser: createMockParser(undefined),
         })
 
