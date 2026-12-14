@@ -1,11 +1,5 @@
 import LinkHeader from 'http-link-header'
-import { isAnyOf, trimString } from 'trousse'
-
-// A registered relation name equals its IANA IRI form (RFC 4287 §4.2.7.2) and compares
-// case-insensitively (RFC 8288 §2.1.1).
-export const isRelation = (rel: string, name: string): boolean => {
-  return isAnyOf(rel, name) || rel === `http://www.iana.org/assignments/relation/${name}`
-}
+import { isRelation, trimString } from 'trousse'
 
 const whitespaceRunRegex = /\s{2,}/g
 
