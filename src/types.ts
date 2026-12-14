@@ -1,4 +1,11 @@
-import type { CleanUrlFn, MaybePromise, NormalizeOptions, Nullish, RepairUrlFn } from 'trousse'
+import type {
+  CleanUrlFn,
+  MaybePromise,
+  NormalizeOptions,
+  Nullish,
+  RepairUrlFn,
+  UrlHookName,
+} from 'trousse'
 
 export type { CleanUrlFn, RepairUrlFn } from 'trousse'
 
@@ -75,6 +82,7 @@ export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = F
 // Where findCanonical caught an error, and the URL it was working on.
 export type ErrorContext = {
   phase:
+    | Extract<UrlHookName, 'repairUrlFn' | 'cleanUrlFn'>
     | 'existsFn'
     | 'parser'
     | 'rewrite'
@@ -109,7 +117,7 @@ export type FindCanonicalOptions<
   onMatch?: OnMatchFn<TFeed, TResponse> // Called when a URL matches the initial response
   onExists?: OnExistsFn<TExisting> // Called when existsFn found the returned URL
   onCanonical?: OnCanonicalFn<TFeed, TResponse> // Called with the returned URL and its response
-  onError?: OnErrorFn // Called with an error thrown by existsFn, a callback, the parser, a rewrite or a probe
+  onError?: OnErrorFn // Called with an error thrown by a url hook, existsFn, a callback, the parser, a rewrite or a probe
 }
 
 // Options for fetch function.

@@ -32,7 +32,7 @@ Use this checklist to ensure a complete migration:
 - Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
-- Catch errors around `findCanonical` if your `cleanUrlFn` can throw
+- Read errors thrown by `cleanUrlFn` or `repairUrlFn` in `onError` (3.0.1). On 3.0.0 they reject, so catch them around `findCanonical`
 - Repair the self URL with the `repairUrlFn` argument in a custom parser's `getSelfUrl` (3.0.1)
 
 ## Breaking Changes
@@ -109,9 +109,11 @@ const tier: Tier = {
 #### Migration Steps
 1. Remove `stripRootSlash` and `normalizeUnicode` from every custom tier. The results stay the same
 
-### Errors From `cleanUrlFn` Reach the Caller
+### Errors From `cleanUrlFn` Reach `onError`
 
-In 2.x, an error thrown by `cleanUrlFn` made `findCanonical` resolve to `undefined`, as for an unreachable feed. In 3.x, the promise rejects with that error, so a broken cleaner is not mistaken for a broken feed. The new `repairUrlFn` option behaves the same way. An error thrown by `existsFn` or a callback still resolves to `undefined`, and now also reaches the new `onError` option.
+In 2.x, an error thrown by `cleanUrlFn` made `findCanonical` resolve to `undefined`, as for an unreachable feed. Since 3.0.1, it goes to the new `onError` option, with `cleanUrlFn` as the `phase`, and the URL goes on uncleaned, so a broken cleaner neither looks like a broken feed nor ends the lookup. The new `repairUrlFn` option behaves the same way. An error thrown by `existsFn` or a callback still resolves to `undefined`, and now also reaches `onError`.
+
+In 3.0.0, an error thrown by either option rejected the promise instead, so code written for 3.0.0 caught it around `findCanonical`.
 
 #### Before (2.x)
 ```typescript
@@ -125,23 +127,23 @@ const url = await findCanonical('https://example.com/feed', {
 // undefined
 ```
 
-#### After (3.x)
+#### After (3.0.1)
 ```typescript
 import { findCanonical } from 'feedcanon'
 
-try {
-  const url = await findCanonical('https://example.com/feed', {
-    cleanUrlFn: (url) => {
-      throw new Error('Cleaner failed')
-    },
-  })
-} catch (error) {
-  // Error: Cleaner failed
-}
+const url = await findCanonical('https://example.com/feed', {
+  cleanUrlFn: (url) => {
+    throw new Error('Cleaner failed')
+  },
+  onError: (error, context) => {
+    // Error: Cleaner failed, { phase: 'cleanUrlFn', url: 'https://example.com/feed' }
+  },
+})
+// https://example.com/feed
 ```
 
 #### Migration Steps
-1. If your `cleanUrlFn` can throw, catch the error around `findCanonical`, or catch it inside `cleanUrlFn` and return the URL as it came in
+1. If your `cleanUrlFn` or `repairUrlFn` can throw, read the error in `onError`. A `try`/`catch` around `findCanonical` for it is needed only on 3.0.0
 
 ### A Custom Parser's `getSelfUrl` Returns a Repaired URL
 

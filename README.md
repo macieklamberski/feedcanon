@@ -78,7 +78,7 @@ const url = await findCanonical('http://www.example.com/feed/?utm_source=twitter
 // 'https://example.com/feed'
 ```
 
-Returns `undefined` if the feed is invalid or unreachable, or if `existsFn` or a callback throws. A parser that throws on the initial response does the same. It rejects only with an error thrown by `repairUrlFn` or `cleanUrlFn`.
+Returns `undefined` if the feed is invalid or unreachable, or if `existsFn` or a callback throws. A parser that throws on the initial response does the same. An error thrown by `repairUrlFn` or `cleanUrlFn` goes to `onError`, and the URL goes on as it arrived.
 
 ### Using Callbacks
 

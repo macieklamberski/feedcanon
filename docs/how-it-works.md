@@ -23,7 +23,7 @@ The process starts by fetching the input URL:
 If any step fails, the function returns `undefined`. A URL your `existsFn` knows ends the search, at whichever phase adopts it.
 
 ::: details Errors and feed pseudo-schemes
-- **Errors.** An error thrown by `repairUrlFn` or `cleanUrlFn` at any phase rejects the promise with that error. An error thrown by `existsFn` or a callback at any phase, or by the parser's `parse` or `getSelfUrl` on the initial response, makes the function return `undefined`. A `getSignature` error, or a `parse` error on a later response, only skips that URL, and the search continues.
+- **Errors.** An error thrown by `repairUrlFn` or `cleanUrlFn` at any phase goes to `onError`, and the URL goes on as it arrived. An error thrown by `existsFn` or a callback at any phase, or by the parser's `parse` or `getSelfUrl` on the initial response, makes the function return `undefined`. A `getSignature` error, or a `parse` error on a later response, only skips that URL, and the search continues.
 - **`feed://` and `itpc://`.** A feed pseudo-scheme doesn't say which transport to use. When the `https://` fetch throws or returns a non-2xx status, Feedcanon tries the same URL over `http://` once before giving up, so a host that only serves http still resolves. When a rewrite maps both forms to the same URL, as `bloggerRewrite` does by forcing https, that URL is fetched once. An explicit `https://` input, or `feed:https://`, is never retried over http. The `feed` scheme is [provisionally registered with IANA](https://www.iana.org/assignments/uri-schemes/prov/feed), from draft-obasanjo-feed-uri-scheme.
 :::
 
@@ -59,7 +59,7 @@ A server can also declare the self URL in the HTTP `Link` response header ([RFC 
 Link: <https://example.com/feed.xml>; rel="self"
 ```
 
-When the header has a self link, it takes precedence over the one in the feed, as [WebSub](https://www.w3.org/TR/websub/#discovery) specifies. The feed's self link is tried only when the header's fails validation. The header's `rel` matches the same way as the feed's, IANA form included. A relative URL in the header is resolved against the response URL. Both go through the same rewrites and cleaning.
+When the header has a self link, it takes precedence over the one in the feed, as [WebSub](https://www.w3.org/TR/websub/#discovery) specifies. The feed's self link is tried only when the header's fails validation. The header's `rel` matches the same way as the feed's, IANA form included. A relative URL in the header is resolved against the response URL. Both go through the same repair, rewrites and cleaning.
 :::
 
 ### 3. Self URL Validation

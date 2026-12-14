@@ -71,6 +71,21 @@ describe('applyRewrites', () => {
     expect(applyRewrites(value, rewrites)).toBe(value)
   })
 
+  it('should return the parsed URL when rewrite() throws', () => {
+    const value = 'HTTPS://Example.COM/feed'
+    const rewrites: Array<Rewrite> = [
+      {
+        match: () => true,
+        rewrite: () => {
+          throw new Error('Rewrite failed')
+        },
+      },
+    ]
+    const expected = 'https://example.com/feed'
+
+    expect(applyRewrites(value, rewrites)).toBe(expected)
+  })
+
   it('should return original URL when rewrite() throws', () => {
     const value = 'https://example.com/feed'
     const rewrites: Array<Rewrite> = [
