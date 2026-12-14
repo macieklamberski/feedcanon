@@ -209,17 +209,6 @@ const resolveCanonical = async (
     return rewriteUrl(resolved)
   }
 
-  // For tier candidates, which are fetched next.
-  const parseAndApplyRewrites = (url: string): string | undefined => {
-    const parsed = parseHttpUrl(url)
-
-    if (!parsed) {
-      return
-    }
-
-    return rewriteUrl(parsed)
-  }
-
   // Phase 1: Initial fetch.
   let initialRequestUrl = resolveAndApplyRewrites(inputUrl)
 
@@ -942,10 +931,10 @@ const resolveCanonical = async (
     for (const tier of tiers) {
       for (const url of baseUrls) {
         // A tier can strip the scheme, and the parser accepts only absolute URLs.
-        const candidateUrl = parseAndApplyRewrites(addMissingScheme(normalizeUrl(url, tier)))
+        const candidateUrl = parseHttpUrl(addMissingScheme(normalizeUrl(url, tier)))
 
         if (candidateUrl) {
-          candidateUrls.add(candidateUrl)
+          candidateUrls.add(rewriteUrl(candidateUrl))
         }
       }
     }
