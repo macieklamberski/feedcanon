@@ -7,6 +7,7 @@ import {
   isHttpUrl,
   type NormalizeOptions,
   parseUrl,
+  repairUrl,
   resolveUrl,
   t,
 } from 'trousse'
@@ -145,7 +146,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return parseFeed(body)
     } catch {}
   },
-  getSelfUrl: (parsed, responseUrl) => {
+  getSelfUrl: (parsed, responseUrl, repairUrlFn = repairUrl) => {
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
       return parsed.feed.feed_url
@@ -171,8 +172,9 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return href
     }
 
-    // A self href the join refuses, such as `httpss://`, stays as written for repairUrlFn to fix.
-    return resolveUrl(href, baseUrl) ?? href
+    // A broken href such as `http//example.com/feed.xml` joins as a path under the base, so it is
+    // repaired first. One the join refuses, such as `httpss://`, stays as written.
+    return resolveUrl(repairUrlFn(href, baseUrl), baseUrl) ?? href
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in

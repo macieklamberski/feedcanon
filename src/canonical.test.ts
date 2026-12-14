@@ -255,6 +255,24 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
       })
 
+      it('should repair self URL before resolving it against xml:base', async () => {
+        const value = 'https://example.com/old/feed.xml'
+        const expected = 'https://example.com/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+            <title>Test</title>
+            <link rel="self" href="https//example.com/feed.xml"/>
+          </feed>
+        `
+        const fetchFn = createMockFetch({
+          'https://example.com/old/feed.xml': { body },
+          'https://example.com/feed.xml': { body },
+        })
+
+        expect(await findCanonical(value, { fetchFn })).toBe(expected)
+      })
+
       it('should prefer Link header self URL over feed self URL', async () => {
         const value = 'https://example.com/feed?format=rss'
         const expected = 'https://example.com/rss.xml'
@@ -6157,6 +6175,33 @@ describe('findCanonical', () => {
             throw expected
           },
         })
+        const throwing = () => findCanonical(value, options)
+
+        expect(throwing()).rejects.toBe(expected)
+      })
+
+      it('should reject with the error repairUrlFn throws on a self URL under xml:base', () => {
+        const value = 'https://example.com/feed'
+        const expected = new Error('Repair failed')
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+          }),
+          repairUrlFn: (url) => {
+            if (url === value) {
+              return url
+            }
+
+            throw expected
+          },
+        }
         const throwing = () => findCanonical(value, options)
 
         expect(throwing()).rejects.toBe(expected)

@@ -10,7 +10,7 @@ export type DefaultParserResult = ReturnType<typeof import('feedsmith').parseFee
 // Parser adapter interface for generic feed parser support.
 export type ParserAdapter<T> = {
   parse: (body: string) => MaybePromise<T | undefined>
-  getSelfUrl: (parsed: T, responseUrl?: string) => string | undefined
+  getSelfUrl: (parsed: T, responseUrl?: string, repairUrlFn?: RepairUrlFn) => string | undefined
   getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
 }
 

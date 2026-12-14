@@ -374,9 +374,25 @@ const resolveCanonical = async (
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
 
+  // Set when repairUrlFn throws inside getSelfUrl, so its error reaches the caller.
+  let hasSelfRepairThrown = false
+
+  const selfRepairUrlFn: RepairUrlFn = (url, baseUrl) => {
+    try {
+      return repairUrlFn(url, baseUrl)
+    } catch (error) {
+      hasSelfRepairThrown = true
+      throw error
+    }
+  }
+
   try {
-    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl)
+    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, selfRepairUrlFn)
   } catch (error) {
+    if (hasSelfRepairThrown) {
+      throw error
+    }
+
     reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
