@@ -6385,6 +6385,31 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should pass a self URL under xml:base to resolveUrlFn once', async () => {
+        const value = 'https://example.com/feed'
+        const resolvedUrls: Array<[string, string | undefined]> = []
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+            'https://example.com/blog/feed.xml': { body },
+          }),
+          resolveUrlFn: (url, baseUrl) => {
+            resolvedUrls.push([url, baseUrl])
+
+            return resolveUrl(url, baseUrl)
+          },
+        }
+        const expected: Array<[string, string | undefined]> = [
+          ['https://example.com/feed', undefined],
+          ['/blog/', 'https://example.com/feed'],
+          ['feed.xml', 'https://example.com/blog/'],
+        ]
+
+        await findCanonical(value, options)
+
+        expect(resolvedUrls).toEqual(expected)
+      })
+
       it('should report the error resolveUrlFn throws with its url', async () => {
         const value = 'https://example.com/feed'
         const error = new Error('Resolve failed')

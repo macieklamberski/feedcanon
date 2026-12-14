@@ -11,6 +11,7 @@ import {
   isPresent,
   normalizeUrl,
   parseUrl,
+  type ResolveUrlFn,
   resolveFeedScheme,
   setKey,
   type UrlHookName,
@@ -212,9 +213,19 @@ const resolveCanonical = async (
     return rewriteUrl(resolved)
   }
 
-  // For the feed's self link, which the parser's getSelfUrl already repaired.
+  // The answer of the last join the parser's getSelfUrl made, such as the self link to xml:base.
+  let parserJoinedUrl: string | undefined
+
+  const resolveParserUrl: ResolveUrlFn = (url, baseUrl) => {
+    parserJoinedUrl = hooks.resolveUrl(url, baseUrl)
+
+    return parserJoinedUrl
+  }
+
+  // For the feed's self link, which the parser's getSelfUrl already repaired. A self link it
+  // already joined is not joined again, so resolveUrlFn sees each url once.
   const resolveRepairedAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
-    const resolved = hooks.resolveUrl(url, baseUrl)
+    const resolved = url === parserJoinedUrl ? url : hooks.resolveUrl(url, baseUrl)
 
     if (!resolved) {
       return
@@ -369,7 +380,7 @@ const resolveCanonical = async (
       initialResponseFeed,
       initialBaseUrl,
       hooks.repairUrl,
-      hooks.resolveUrl,
+      resolveParserUrl,
     )
   } catch (error) {
     reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
