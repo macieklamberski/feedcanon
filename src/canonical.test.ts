@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, spyOn } from 'bun:test'
-import { sleep } from 'trousse'
+import { resolveUrl, sleep } from 'trousse'
 import { findCanonical } from './canonical.js'
 import { defaultParser } from './defaults.js'
 import { wordpressProbe } from './probes/wordpress.js'
@@ -6317,6 +6317,97 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBeUndefined()
+      })
+    })
+
+    describe('resolveUrlFn', () => {
+      const body = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.xml"/>
+        </feed>
+      `
+
+      it('should fetch the input URL resolveUrlFn returns', async () => {
+        const value = 'http://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser(undefined),
+          resolveUrlFn: (url, baseUrl) => {
+            return resolveUrl(url.replace('http://', 'https://'), baseUrl)
+          },
+        })
+        const expected = 'https://example.com/feed'
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should join the self URL to the xml:base resolveUrlFn returns', async () => {
+        const value = 'https://example.com/feed'
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+            'https://example.com/archive/feed.xml': { body },
+          }),
+          resolveUrlFn: (url, baseUrl) => {
+            if (url === '/blog/') {
+              return 'https://example.com/archive/'
+            }
+
+            return resolveUrl(url, baseUrl)
+          },
+        }
+        const expected = 'https://example.com/archive/feed.xml'
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should use the self URL under xml:base resolveUrlFn returns', async () => {
+        const value = 'https://example.com/feed'
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+            'https://example.com/archive/feed.xml': { body },
+          }),
+          resolveUrlFn: (url, baseUrl) => {
+            if (url === 'feed.xml') {
+              return 'https://example.com/archive/feed.xml'
+            }
+
+            return resolveUrl(url, baseUrl)
+          },
+        }
+        const expected = 'https://example.com/archive/feed.xml'
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should report the error resolveUrlFn throws with its url', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Resolve failed')
+        const reports: Array<[unknown, ErrorContext]> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          resolveUrlFn: () => {
+            throw error
+          },
+          onError: (error, context) => {
+            reports.push([error, context])
+          },
+          parser: createMockParser(undefined),
+        })
+        const expected: Array<[unknown, ErrorContext]> = [
+          [error, { phase: 'resolveUrlFn', url: 'https://example.com/feed' }],
+        ]
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
       })
     })
 

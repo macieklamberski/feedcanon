@@ -54,10 +54,10 @@ type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
 
 const permanentRedirectStatuses = [301, 308]
 
-// The url hooks findCanonical takes. It passes no match hook and resolves with trousse's own.
+// The url hooks findCanonical takes. It passes no match hook.
 type ReportedHook = Extract<UrlHookName, ErrorContext['phase']>
 
-const reportedHooks: Array<UrlHookName> = ['repairUrlFn', 'cleanUrlFn']
+const reportedHooks: Array<UrlHookName> = ['repairUrlFn', 'resolveUrlFn', 'cleanUrlFn']
 
 const isReportedHook = (hook: UrlHookName): hook is ReportedHook => {
   return reportedHooks.includes(hook)
@@ -83,9 +83,9 @@ export function findCanonical<
 ): Promise<string | undefined>
 
 // Implementation uses 'any' for TFeed to avoid variance issues with parser default. Type safety is
-// enforced by the overload signatures above. An error thrown by repairUrlFn or cleanUrlFn goes to
-// onError and the url goes on as it arrived. One thrown by existsFn or a callback resolves to
-// undefined and goes to onError.
+// enforced by the overload signatures above. An error thrown by repairUrlFn, resolveUrlFn or
+// cleanUrlFn goes to onError and the url goes on as it arrived. One thrown by existsFn or a
+// callback resolves to undefined and goes to onError.
 export async function findCanonical(
   inputUrl: string,
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
@@ -93,6 +93,7 @@ export async function findCanonical(
 ): Promise<string | undefined> {
   const hooks = composeUrlHooks({
     repairUrlFn: options?.repairUrlFn,
+    resolveUrlFn: options?.resolveUrlFn,
     cleanUrlFn: options?.cleanUrlFn,
     onThrow: (error, { hook, url }) => {
       if (isReportedHook(hook)) {
@@ -364,7 +365,12 @@ const resolveCanonical = async (
   let feedSelfUrl: string | undefined
 
   try {
-    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl)
+    feedSelfUrl = parser.getSelfUrl(
+      initialResponseFeed,
+      initialBaseUrl,
+      hooks.repairUrl,
+      hooks.resolveUrl,
+    )
   } catch (error) {
     reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
 
