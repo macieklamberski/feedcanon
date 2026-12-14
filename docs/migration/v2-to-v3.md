@@ -32,7 +32,7 @@ Use this checklist to ensure a complete migration:
 - Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
-- Catch errors around `findCanonical` if your `cleanUrlFn` can throw
+- Catch errors around `findCanonical` if your `cleanUrlFn` can throw, or read them in `onError` (3.0.1)
 - Repair the self URL with the `repairUrlFn` argument in a custom parser's `getSelfUrl` (3.0.1)
 
 ## Breaking Changes
@@ -142,6 +142,8 @@ try {
 
 #### Migration Steps
 1. If your `cleanUrlFn` can throw, catch the error around `findCanonical`, or catch it inside `cleanUrlFn` and return the URL as it came in
+
+Since 3.0.1, an error thrown by `repairUrlFn` or `cleanUrlFn` no longer rejects the promise. It goes to `onError`, with `repairUrlFn` or `cleanUrlFn` as the `phase`, and the URL goes on as it arrived, repaired or cleaned no further.
 
 ### A Custom Parser's `getSelfUrl` Returns a Repaired URL
 
