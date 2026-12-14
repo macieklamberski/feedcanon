@@ -113,7 +113,7 @@ export type FindCanonicalOptions<
 > = {
   parser?: ParserAdapter<TFeed> // Required to extract selfUrl from feed
   fetchFn?: FetchFn<TResponse>
-  repairUrlFn?: RepairUrlFn // Repair the input URL and self URLs before resolving them (default: repairUrl from trousse)
+  repairUrlFn?: RepairUrlFn // Repair the input URL, xml:base and self URLs before resolving them (default: repairUrl from trousse)
   resolveUrlFn?: ResolveUrlFn // Join the input URL, xml:base and self URLs to their base (default: resolveUrl from trousse)
   cleanUrlFn?: CleanUrlFn // Clean URLs before candidate generation (e.g., strip tracking params)
   existsFn?: ExistsFn<TExisting> // Check if URLs exist in database
