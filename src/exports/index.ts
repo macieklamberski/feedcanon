@@ -26,6 +26,7 @@ export type {
   ParserAdapter,
   Probe,
   RepairUrlFn,
+  ResolveUrlFn,
   Rewrite,
   Tier,
 } from '../types.js'

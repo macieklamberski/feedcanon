@@ -7,6 +7,7 @@ import {
   isHttpUrl,
   type NormalizeOptions,
   parseUrl,
+  type ResolveUrlFn,
   repairUrl,
   resolveUrl,
   t,
@@ -146,6 +147,7 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
 const getXmlBaseUrl = (
   base: string | undefined,
   responseUrl: string | undefined,
+  resolveUrlFn: ResolveUrlFn,
 ): string | undefined => {
   if (!base) {
     return
@@ -155,7 +157,7 @@ const getXmlBaseUrl = (
     return
   }
 
-  return resolveUrl(base, responseUrl) ?? responseUrl
+  return resolveUrlFn(base, responseUrl) ?? responseUrl
 }
 
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
@@ -164,7 +166,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return parseFeed(body)
     } catch {}
   },
-  getSelfUrl: (parsed, responseUrl, repairUrlFn = repairUrl) => {
+  getSelfUrl: (parsed, responseUrl, repairUrlFn = repairUrl, resolveUrlFn = resolveUrl) => {
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
       const feedUrl = parsed.feed.feed_url
@@ -182,7 +184,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return
     }
 
-    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl)
+    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl, resolveUrlFn)
 
     if (!xmlBaseUrl) {
       // With no base, the repair would read a relative href such as `feed.atom` as a host.
@@ -197,7 +199,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
     // repaired first. One the join refuses stays as the repair left it.
     const repaired = repairUrlFn(href, xmlBaseUrl)
 
-    return resolveUrl(repaired, xmlBaseUrl) ?? repaired
+    return resolveUrlFn(repaired, xmlBaseUrl) ?? repaired
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in

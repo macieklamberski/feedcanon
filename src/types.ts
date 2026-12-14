@@ -4,10 +4,11 @@ import type {
   NormalizeOptions,
   Nullish,
   RepairUrlFn,
+  ResolveUrlFn,
   UrlHookName,
 } from 'trousse'
 
-export type { CleanUrlFn, RepairUrlFn } from 'trousse'
+export type { CleanUrlFn, RepairUrlFn, ResolveUrlFn } from 'trousse'
 
 // Default feed type from feedsmith parser. Uses inline typeof import() because tsdown strips
 // `import type` in .d.ts files, breaking type resolution. Can be simplified once feedsmith exports
@@ -15,10 +16,16 @@ export type { CleanUrlFn, RepairUrlFn } from 'trousse'
 export type DefaultParserResult = ReturnType<typeof import('feedsmith').parseFeed<string>>
 
 // Parser adapter interface for generic feed parser support. getSelfUrl returns the self URL repaired
-// with the repairUrlFn it gets, since findCanonical only resolves it.
+// with the repairUrlFn it gets, since findCanonical only resolves it. A join it makes itself, such
+// as one against xml:base, goes through the resolveUrlFn it gets.
 export type ParserAdapter<T> = {
   parse: (body: string) => MaybePromise<T | undefined>
-  getSelfUrl: (parsed: T, responseUrl?: string, repairUrlFn?: RepairUrlFn) => string | undefined
+  getSelfUrl: (
+    parsed: T,
+    responseUrl?: string,
+    repairUrlFn?: RepairUrlFn,
+    resolveUrlFn?: ResolveUrlFn,
+  ) => string | undefined
   getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
 }
 
@@ -82,7 +89,7 @@ export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = F
 // Where findCanonical caught an error, and the URL it was working on.
 export type ErrorContext = {
   phase:
-    | Extract<UrlHookName, 'repairUrlFn' | 'cleanUrlFn'>
+    | Extract<UrlHookName, 'repairUrlFn' | 'resolveUrlFn' | 'cleanUrlFn'>
     | 'existsFn'
     | 'parser'
     | 'rewrite'
@@ -107,6 +114,7 @@ export type FindCanonicalOptions<
   parser?: ParserAdapter<TFeed> // Required to extract selfUrl from feed
   fetchFn?: FetchFn<TResponse>
   repairUrlFn?: RepairUrlFn // Repair the input URL and self URLs before resolving them (default: repairUrl from trousse)
+  resolveUrlFn?: ResolveUrlFn // Join the input URL, xml:base and self URLs to their base (default: resolveUrl from trousse)
   cleanUrlFn?: CleanUrlFn // Clean URLs before candidate generation (e.g., strip tracking params)
   existsFn?: ExistsFn<TExisting> // Check if URLs exist in database
   rewrites?: Array<Rewrite> // URL rewrites (e.g., FeedBurner)

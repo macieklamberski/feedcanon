@@ -11,6 +11,7 @@ import {
   isPresent,
   normalizeUrl,
   parseUrl,
+  type ResolveUrlFn,
   resolveFeedScheme,
   setKey,
   type UrlHookName,
@@ -54,10 +55,10 @@ type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
 
 const permanentRedirectStatuses = [301, 308]
 
-// The url hooks findCanonical takes. It passes no match hook and resolves with trousse's own.
+// The url hooks findCanonical takes. It passes no match hook.
 type ReportedHook = Extract<UrlHookName, ErrorContext['phase']>
 
-const reportedHooks: Array<UrlHookName> = ['repairUrlFn', 'cleanUrlFn']
+const reportedHooks: Array<UrlHookName> = ['repairUrlFn', 'resolveUrlFn', 'cleanUrlFn']
 
 const isReportedHook = (hook: UrlHookName): hook is ReportedHook => {
   return reportedHooks.includes(hook)
@@ -83,9 +84,9 @@ export function findCanonical<
 ): Promise<string | undefined>
 
 // Implementation uses 'any' for TFeed to avoid variance issues with parser default. Type safety is
-// enforced by the overload signatures above. An error thrown by repairUrlFn or cleanUrlFn goes to
-// onError and the url goes on as it arrived. One thrown by existsFn or a callback resolves to
-// undefined and goes to onError.
+// enforced by the overload signatures above. An error thrown by repairUrlFn, resolveUrlFn or
+// cleanUrlFn goes to onError and the url goes on as it arrived. One thrown by existsFn or a
+// callback resolves to undefined and goes to onError.
 export async function findCanonical(
   inputUrl: string,
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
@@ -93,6 +94,7 @@ export async function findCanonical(
 ): Promise<string | undefined> {
   const hooks = composeUrlHooks({
     repairUrlFn: options?.repairUrlFn,
+    resolveUrlFn: options?.resolveUrlFn,
     cleanUrlFn: options?.cleanUrlFn,
     onThrow: (error, { hook, url }) => {
       if (isReportedHook(hook)) {
@@ -211,9 +213,19 @@ const resolveCanonical = async (
     return rewriteUrl(resolved)
   }
 
-  // For the feed's self link, which the parser's getSelfUrl already repaired.
+  // The answer of the last join the parser's getSelfUrl made, such as the self link to xml:base.
+  let parserJoinedUrl: string | undefined
+
+  const resolveParserUrl: ResolveUrlFn = (url, baseUrl) => {
+    parserJoinedUrl = hooks.resolveUrl(url, baseUrl)
+
+    return parserJoinedUrl
+  }
+
+  // For the feed's self link, which the parser's getSelfUrl already repaired. A self link it
+  // already joined is not joined again, so resolveUrlFn sees each url once.
   const resolveRepairedAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
-    const resolved = hooks.resolveUrl(url, baseUrl)
+    const resolved = url === parserJoinedUrl ? url : hooks.resolveUrl(url, baseUrl)
 
     if (!resolved) {
       return
@@ -364,7 +376,12 @@ const resolveCanonical = async (
   let feedSelfUrl: string | undefined
 
   try {
-    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl)
+    feedSelfUrl = parser.getSelfUrl(
+      initialResponseFeed,
+      initialBaseUrl,
+      hooks.repairUrl,
+      resolveParserUrl,
+    )
   } catch (error) {
     reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
 
