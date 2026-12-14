@@ -33,6 +33,7 @@ Use this checklist to ensure a complete migration:
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
 - Catch errors around `findCanonical` if your `cleanUrlFn` can throw
+- Repair the self URL with the `repairUrlFn` argument in a custom parser's `getSelfUrl` (3.0.1)
 
 ## Breaking Changes
 
@@ -141,3 +142,26 @@ try {
 
 #### Migration Steps
 1. If your `cleanUrlFn` can throw, catch the error around `findCanonical`, or catch it inside `cleanUrlFn` and return the URL as it came in
+
+### A Custom Parser's `getSelfUrl` Returns a Repaired URL
+
+Since 3.0.1, `getSelfUrl` gets the `repairUrlFn` option as its third argument and returns the self URL repaired with it. `findCanonical` then only resolves that URL, so it is repaired once. In 3.0.0, `findCanonical` repaired whatever `getSelfUrl` returned, and the default parser repaired a self link under `xml:base` a second time. The default parser needs no change.
+
+#### Before (3.0.0)
+```typescript
+getSelfUrl: (feed) => feed.feedUrl,
+```
+
+#### After (3.0.1)
+```typescript
+getSelfUrl: (feed, responseUrl, repairUrlFn) => {
+  if (!feed.feedUrl || !repairUrlFn) {
+    return feed.feedUrl
+  }
+
+  return repairUrlFn(feed.feedUrl, responseUrl)
+},
+```
+
+#### Migration Steps
+1. In a custom parser, pass the self URL through the `repairUrlFn` argument before returning it

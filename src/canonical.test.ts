@@ -7,6 +7,7 @@ import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
 import type {
   ErrorContext,
+  FetchFn,
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
@@ -32,7 +33,13 @@ describe('findCanonical', () => {
   const createMockParser = (selfUrl: string | undefined): ParserAdapter<string> => {
     return {
       parse: (body) => body,
-      getSelfUrl: () => selfUrl,
+      getSelfUrl: (_parsed, responseUrl, repairUrlFn) => {
+        if (!selfUrl || !repairUrlFn) {
+          return selfUrl
+        }
+
+        return repairUrlFn(selfUrl, responseUrl)
+      },
       getSignature: (parsed) => parsed,
     }
   }
@@ -253,6 +260,46 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
+      })
+
+      it('should repair self URL before resolving it against xml:base', async () => {
+        const value = 'https://example.com/old/feed.xml'
+        const expected = 'https://example.com/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+            <title>Test</title>
+            <link rel="self" href="https//example.com/feed.xml"/>
+          </feed>
+        `
+        const fetchFn = createMockFetch({
+          'https://example.com/old/feed.xml': { body },
+          'https://example.com/feed.xml': { body },
+        })
+
+        expect(await findCanonical(value, { fetchFn })).toBe(expected)
+      })
+
+      it('should repair self URL under xml:base once', async () => {
+        const value = 'https://example.com/feed'
+        const expected = 'https://example.com/blog/feed.xml?q=&lt;b'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml?q=&amp;amp;lt;b"/>
+          </feed>
+        `
+        const fetchedUrls: Array<string> = []
+        const fetchFn: FetchFn = (url) => {
+          fetchedUrls.push(url)
+
+          return Promise.resolve({ url, status: 200, headers: new Headers(), body })
+        }
+
+        await findCanonical(value, { fetchFn })
+
+        expect(fetchedUrls).toContain(expected)
       })
 
       it('should prefer Link header self URL over feed self URL', async () => {
@@ -6145,6 +6192,31 @@ describe('findCanonical', () => {
         expect(repairedUrls).toEqual(expected)
       })
 
+      it('should not repair a self URL a custom parser returns', async () => {
+        const value = 'https://example.com/feed'
+        const repairedUrls: Array<string> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: {
+            parse: (body) => body,
+            getSelfUrl: () => '/rss',
+            getSignature: (parsed) => parsed,
+          },
+          repairUrlFn: (url) => {
+            repairedUrls.push(url)
+
+            return url
+          },
+        })
+        const expected = ['https://example.com/feed']
+
+        await findCanonical(value, options)
+
+        expect(repairedUrls).toEqual(expected)
+      })
+
       it('should reject with the error repairUrlFn throws', () => {
         const value = 'https://example.com/feed'
         const expected = new Error('Repair failed')
@@ -6157,6 +6229,33 @@ describe('findCanonical', () => {
             throw expected
           },
         })
+        const throwing = () => findCanonical(value, options)
+
+        expect(throwing()).rejects.toBe(expected)
+      })
+
+      it('should reject with the error repairUrlFn throws on a self URL under xml:base', () => {
+        const value = 'https://example.com/feed'
+        const expected = new Error('Repair failed')
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+          }),
+          repairUrlFn: (url) => {
+            if (url === value) {
+              return url
+            }
+
+            throw expected
+          },
+        }
         const throwing = () => findCanonical(value, options)
 
         expect(throwing()).rejects.toBe(expected)

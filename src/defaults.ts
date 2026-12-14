@@ -7,6 +7,7 @@ import {
   isHttpUrl,
   type NormalizeOptions,
   parseUrl,
+  repairUrl,
   resolveUrl,
   t,
 } from 'trousse'
@@ -139,40 +140,64 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
   }
 }
 
+// A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
+// §2, RFC 3986 §5.1). Without the response URL, only an absolute xml:base applies. Feedsmith keeps
+// only the root element's xml:base.
+const getXmlBaseUrl = (
+  base: string | undefined,
+  responseUrl: string | undefined,
+): string | undefined => {
+  if (!base) {
+    return
+  }
+
+  if (!responseUrl && !parseUrl(base)) {
+    return
+  }
+
+  return resolveUrl(base, responseUrl) ?? responseUrl
+}
+
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
   parse: (body) => {
     try {
       return parseFeed(body)
     } catch {}
   },
-  getSelfUrl: (parsed, responseUrl) => {
+  getSelfUrl: (parsed, responseUrl, repairUrlFn = repairUrl) => {
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
-      return parsed.feed.feed_url
+      const feedUrl = parsed.feed.feed_url
+
+      if (!feedUrl || !responseUrl) {
+        return feedUrl
+      }
+
+      return repairUrlFn(feedUrl, responseUrl)
     }
 
     const href = retrieveSelfLink(parsed)?.href
-    const base = parsed.feed.xml?.base
 
-    if (!href || !base) {
-      return href
+    if (!href) {
+      return
     }
 
-    // Without the response URL, only an absolute xml:base can resolve the href.
-    if (!responseUrl && !parseUrl(base)) {
-      return href
+    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl)
+
+    if (!xmlBaseUrl) {
+      // With no base, the repair would read a relative href such as `feed.atom` as a host.
+      if (!responseUrl) {
+        return href
+      }
+
+      return repairUrlFn(href, responseUrl)
     }
 
-    // A relative href resolves against xml:base, itself resolved against the response URL (RFC
-    // 4287 §2, RFC 3986 §5.1). Feedsmith keeps only the root element's xml:base.
-    const baseUrl = resolveUrl(base, responseUrl) ?? responseUrl
+    // A broken href such as `http//example.com/feed.xml` joins as a path under the base, so it is
+    // repaired first. One the join refuses stays as the repair left it.
+    const repaired = repairUrlFn(href, xmlBaseUrl)
 
-    if (!baseUrl) {
-      return href
-    }
-
-    // A self href the join refuses, such as `httpss://`, stays as written for repairUrlFn to fix.
-    return resolveUrl(href, baseUrl) ?? href
+    return resolveUrl(repaired, xmlBaseUrl) ?? repaired
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in

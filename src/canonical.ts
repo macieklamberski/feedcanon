@@ -208,11 +208,21 @@ const resolveCanonical = async (
     return parsed.href
   }
 
-  // For URLs a person or markup wrote: the input URL and the feed's self link. repairUrlFn runs
-  // before the resolve, which refuses a scheme typo such as `httpss://`. A URL a server sent is
-  // not repaired: it goes through parseHttpUrl.
+  // For the input URL a person wrote. repairUrlFn runs before the resolve, which refuses a scheme
+  // typo such as `httpss://`. A URL a server sent is not repaired: it goes through parseHttpUrl.
   const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
     const resolved = resolveUrl(repairUrlFn(url, baseUrl), baseUrl)
+
+    if (!resolved) {
+      return
+    }
+
+    return rewriteUrl(resolved)
+  }
+
+  // For the feed's self link, which the parser's getSelfUrl already repaired.
+  const resolveRepairedAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
+    const resolved = resolveUrl(url, baseUrl)
 
     if (!resolved) {
       return
@@ -374,9 +384,25 @@ const resolveCanonical = async (
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
 
+  // Set when repairUrlFn throws inside getSelfUrl, so its error reaches the caller.
+  let hasSelfRepairThrown = false
+
+  const selfRepairUrlFn: RepairUrlFn = (url, baseUrl) => {
+    try {
+      return repairUrlFn(url, baseUrl)
+    } catch (error) {
+      hasSelfRepairThrown = true
+      throw error
+    }
+  }
+
   try {
-    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl)
+    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, selfRepairUrlFn)
   } catch (error) {
+    if (hasSelfRepairThrown) {
+      throw error
+    }
+
     reportError(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
@@ -389,7 +415,7 @@ const resolveCanonical = async (
   }
 
   if (feedSelfUrl) {
-    declaredSelfUrls.push(resolveAndApplyRewrites(feedSelfUrl, initialBaseUrl))
+    declaredSelfUrls.push(resolveRepairedAndApplyRewrites(feedSelfUrl, initialBaseUrl))
   }
 
   for (const selfRequestUrl of declaredSelfUrls) {
