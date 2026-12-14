@@ -13,6 +13,7 @@ import {
   parseUrl,
   resolveFeedScheme,
   setKey,
+  type UrlHookName,
   upgradeScheme,
 } from 'trousse'
 import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
@@ -53,6 +54,15 @@ type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
 
 const permanentRedirectStatuses = [301, 308]
 
+// The url hooks findCanonical takes. It passes no match hook and resolves with trousse's own.
+type ReportedHook = Extract<UrlHookName, ErrorContext['phase']>
+
+const reportedHooks: Array<UrlHookName> = ['repairUrlFn', 'cleanUrlFn']
+
+const isReportedHook = (hook: UrlHookName): hook is ReportedHook => {
+  return reportedHooks.includes(hook)
+}
+
 // Overload 1: Default DefaultParserResult, parser optional.
 export function findCanonical<
   TResponse extends FetchFnResponse = FetchFnResponse,
@@ -85,7 +95,9 @@ export async function findCanonical(
     repairUrlFn: options?.repairUrlFn,
     cleanUrlFn: options?.cleanUrlFn,
     onThrow: (error, { hook, url }) => {
-      reportError(options?.onError, error, { phase: hook, url })
+      if (isReportedHook(hook)) {
+        reportError(options?.onError, error, { phase: hook, url })
+      }
     },
   })
 
@@ -174,7 +186,8 @@ const resolveCanonical = async (
   }
 
   // A response or redirect URL is already final, and repairUrlFn would decode character
-  // references in it, turning `/a&amp;b` into a URL that was never fetched.
+  // references in it, turning `/a&amp;b` into a URL that was never fetched. The Link header self
+  // URL is the exception: a server copies it from the feed's markup, so it is repaired like one.
   const parseHttpUrl = (url: string, baseUrl?: string): string | undefined => {
     const parsed = parseUrl(url, baseUrl)
 

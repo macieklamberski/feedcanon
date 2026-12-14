@@ -82,7 +82,7 @@ export type OnCanonicalFn<TFeed = unknown, TResponse extends FetchFnResponse = F
 // Where findCanonical caught an error, and the URL it was working on.
 export type ErrorContext = {
   phase:
-    | UrlHookName
+    | Extract<UrlHookName, 'repairUrlFn' | 'cleanUrlFn'>
     | 'existsFn'
     | 'parser'
     | 'rewrite'

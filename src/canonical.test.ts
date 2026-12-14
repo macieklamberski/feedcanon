@@ -476,6 +476,32 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should fetch a Link header self URL in parsed form when a rewrite throws', async () => {
+        const value = 'https://example.com/feed?format=rss'
+        const expected = 'https://example.com/rss.xml'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed?format=rss': {
+              body,
+              headers: new Headers({ link: '<HTTPS://Example.COM/rss.xml>; rel="self"' }),
+            },
+            'https://example.com/rss.xml': { body },
+          }),
+          parser: createMockParser(undefined),
+          rewrites: [
+            {
+              match: () => true,
+              rewrite: () => {
+                throw new Error('Rewrite failed')
+              },
+            },
+          ],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should fetch a Link header self URL with an uppercase scheme and host in parsed form', async () => {
         const value = 'https://example.com/feed?format=rss'
         const expected = 'https://example.com/rss.xml'
@@ -7363,6 +7389,33 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBe(value)
+      })
+
+      it('should report each call cleanUrlFn throws on', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Cleaner failed')
+        const reports: Array<[unknown, ErrorContext]> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: () => {
+            throw error
+          },
+          onError: (error, context) => {
+            reports.push([error, context])
+          },
+        })
+        // The response URL is cleaned when adopted, and again as the final URL of the result.
+        const expected: Array<[unknown, ErrorContext]> = [
+          [error, { phase: 'cleanUrlFn', url: 'https://example.com/feed' }],
+          [error, { phase: 'cleanUrlFn', url: 'https://example.com/feed' }],
+        ]
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
       })
 
       it('should keep the URL as it arrived when cleanUrlFn throws', async () => {

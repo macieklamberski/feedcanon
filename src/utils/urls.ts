@@ -13,6 +13,9 @@ export const applyRewrites = (
     return url
   }
 
+  // A throwing rewrite leaves the URL in the parsed form a working one returns it in.
+  const href = parsed.href
+
   try {
     for (const rewrite of rewrites) {
       if (rewrite.match(parsed)) {
@@ -25,7 +28,7 @@ export const applyRewrites = (
   } catch (error) {
     onError?.(error)
 
-    return url
+    return href
   }
 }
 
