@@ -7,7 +7,6 @@ import {
   isRelation,
   type NormalizeOptions,
   parseHttpUrl,
-  parseUrl,
   type RepairUrlFn,
   type ResolveUrlFn,
   repairUrl,
@@ -156,7 +155,7 @@ const getXmlBaseUrl = (
   }
 
   // With no response URL, the repair would add a scheme to `example.com/blog/`, a guess.
-  if (!responseUrl && !parseUrl(base)) {
+  if (!responseUrl && !parseHttpUrl(base)) {
     return
   }
 

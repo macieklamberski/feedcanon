@@ -815,6 +815,20 @@ describe('defaultParser', () => {
       expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
     })
 
+    it('should return self href as is with scheme-less xml:base with a port and no retrieval URL', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.com:8080/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
+    })
+
     it('should repair self href before resolving it against xml:base', async () => {
       const value = `
         <?xml version="1.0"?>
