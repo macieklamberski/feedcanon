@@ -44,7 +44,7 @@ getSelfUrl: (
 ) => string | undefined
 ```
 
-The `responseUrl` argument is the URL the feed was fetched from. A relative self URL is resolved against it afterwards, so most parsers can ignore it. The default parser uses it to resolve the self link against the feed's `xml:base` first ([RFC 4287 §2](https://www.rfc-editor.org/rfc/rfc4287#section-2)). Called without it, the default parser applies only an absolute `xml:base`. Feedsmith keeps only the `xml:base` on the root element, so a base set on the channel or on the link itself is ignored.
+The `responseUrl` argument is the URL the feed was fetched from. A relative self URL is resolved against it afterwards, so most parsers can ignore it. The default parser uses it to resolve the self link against the feed's `xml:base` first ([RFC 4287 §2](https://www.rfc-editor.org/rfc/rfc4287#section-2)). Called without it, the default parser applies only an absolute http(s) `xml:base`. Feedsmith keeps only the `xml:base` on the root element, so a base set on the channel or on the link itself is ignored.
 
 The `repairUrlFn` argument is the `repairUrlFn` option of [`findCanonical`](/reference/find-canonical). `getSelfUrl` returns the self URL repaired with it, and `findCanonical` only resolves what it returns, so the URL is repaired once. The default parser repairs `xml:base` and the self link before joining them, since a broken one such as `http//example.com/feed.xml` would otherwise join as a path under its base. A custom parser that returns the link as written gets no repair.
 
