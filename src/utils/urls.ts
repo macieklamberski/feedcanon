@@ -7,6 +7,7 @@ export const applyRewrites = (
   rewrites: Array<Rewrite>,
   onError?: (error: unknown) => void,
 ): string => {
+  // biome-ignore lint/plugin: The url is a hook answer or a url the package built from one.
   let parsed = parseUrl(url)
 
   if (!parsed) {
@@ -40,6 +41,7 @@ export const applyProbes = async <T>(
   testCandidate: (url: string) => MaybePromise<T | undefined>,
   onError?: (error: unknown) => void,
 ): Promise<T | undefined> => {
+  // biome-ignore lint/plugin: The url is a response url or a candidate the package built.
   const parsed = parseUrl(url)
   let candidates: Array<string>
 

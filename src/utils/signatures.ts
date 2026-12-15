@@ -39,6 +39,7 @@ const decodeEncodedUrls = (text: string): string => {
 }
 
 const neutralizeHost = (url: string): string | undefined => {
+  // biome-ignore lint/plugin: Reads a feed body url only to compare signatures.
   const host = parseUrl(addMissingScheme(url))?.host
 
   if (!host) {
@@ -90,6 +91,7 @@ export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = f
     const delimiterMatch = urlDelimiterRegex.exec(decodedText)
     const end = delimiterMatch ? delimiterMatch.index : decodedText.length
 
+    // biome-ignore lint/plugin: Reads a feed body url only to compare signatures.
     const parsed = parseUrl(addMissingScheme(decodedText.slice(start, end)))
 
     if (!parsed) {

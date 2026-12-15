@@ -12,9 +12,11 @@ import {
   normalizeUrl,
   parseHttpUrl,
   parseUrl,
+  type RawUrl,
   type ResolveUrlFn,
   resolveFeedScheme,
   setKey,
+  toRawUrl,
   type UrlHookName,
   upgradeScheme,
 } from 'trousse'
@@ -197,7 +199,7 @@ const resolveCanonical = async (
   // For the input URL and the Link header self URL. repairUrlFn runs before the resolve, which
   // refuses a scheme typo such as `httpss://`. A response or redirect URL is not repaired: it goes
   // through parseHttpHref.
-  const resolveAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
+  const resolveAndApplyRewrites = (url: RawUrl, baseUrl?: string): string | undefined => {
     const resolved = hooks.repairAndResolveUrl(url, baseUrl)
 
     if (!resolved) {
@@ -229,7 +231,7 @@ const resolveCanonical = async (
   }
 
   // Phase 1: Initial fetch.
-  let initialRequestUrl = resolveAndApplyRewrites(inputUrl)
+  let initialRequestUrl = resolveAndApplyRewrites(toRawUrl(inputUrl))
 
   if (!initialRequestUrl) {
     return
@@ -243,7 +245,7 @@ const resolveCanonical = async (
   const httpInputUrl = resolveFeedScheme(trimmedInputUrl, 'http')
 
   if (httpInputUrl !== resolveFeedScheme(trimmedInputUrl)) {
-    const httpRequestUrl = resolveAndApplyRewrites(httpInputUrl)
+    const httpRequestUrl = resolveAndApplyRewrites(toRawUrl(httpInputUrl))
 
     // A rewrite that forces https, such as bloggerRewrite, maps both forms to one URL.
     if (httpRequestUrl && httpRequestUrl !== initialRequestUrl) {
@@ -366,7 +368,7 @@ const resolveCanonical = async (
 
   // A self link in the Link header takes precedence over one in the feed body.
   // See: https://www.w3.org/TR/websub/#discovery.
-  const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
+  const linkHeaderSelfUrl = toRawUrl(getLinkHeaderSelfUrl(linkHeader))
   let feedSelfUrl: string | undefined
 
   try {
@@ -658,7 +660,9 @@ const resolveCanonical = async (
   }
 
   const isSameLocation = (url: string, otherUrl: string): boolean => {
+    // biome-ignore lint/plugin: A response url, already past the hooks, is read as fetched.
     const parsed = parseUrl(url)
+    // biome-ignore lint/plugin: The cleaned url is the answer of cleanUrlFn, the last hook.
     const otherParsed = parseUrl(otherUrl)
 
     return parsed?.origin === otherParsed?.origin && parsed?.pathname === otherParsed?.pathname
@@ -942,6 +946,7 @@ const resolveCanonical = async (
     // case serves another response, which does not match. Include the source so Phase 7 finds the
     // winning URL's place in the tier order.
     const baseUrls = [source.url]
+    // biome-ignore lint/plugin: The source is a url the search fetched, already past the hooks.
     const lowercaseUrl = parseUrl(source.url)
 
     if (lowercaseUrl) {
