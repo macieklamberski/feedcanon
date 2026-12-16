@@ -13,6 +13,7 @@ import type {
   FindCanonicalOptions,
   ParserAdapter,
   Probe,
+  RepairUrlFn,
   Rewrite,
 } from './types.js'
 
@@ -283,12 +284,15 @@ describe('findCanonical', () => {
 
       it('should repair self URL under xml:base once', async () => {
         const value = 'https://example.com/feed'
-        const expected = 'https://example.com/blog/feed.xml?q=&lt;b'
+        const expected = [
+          'https://example.com/feed/repaired',
+          'https://example.com/blog/feed.xml/repaired',
+        ]
         const body = `
           <?xml version="1.0"?>
           <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
             <title>Test</title>
-            <link rel="self" href="feed.xml?q=&amp;amp;lt;b"/>
+            <link rel="self" href="feed.xml"/>
           </feed>
         `
         const fetchedUrls: Array<string> = []
@@ -297,10 +301,11 @@ describe('findCanonical', () => {
 
           return Promise.resolve({ url, status: 200, headers: new Headers(), body })
         }
+        const appendingRepairUrlFn: RepairUrlFn = (url) => `${url}/repaired`
 
-        await findCanonical(value, { fetchFn })
+        await findCanonical(value, { fetchFn, repairUrlFn: appendingRepairUrlFn })
 
-        expect(fetchedUrls).toContain(expected)
+        expect(fetchedUrls).toEqual(expected)
       })
 
       it('should prefer Link header self URL over feed self URL', async () => {
