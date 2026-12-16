@@ -284,7 +284,10 @@ describe('findCanonical', () => {
 
       it('should repair self URL under xml:base once', async () => {
         const value = 'https://example.com/feed'
-        const expected = 'https://example.com/blog/feed.xml/repaired'
+        const expected = [
+          'https://example.com/feed/repaired',
+          'https://example.com/blog/feed.xml/repaired',
+        ]
         const body = `
           <?xml version="1.0"?>
           <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
@@ -302,7 +305,7 @@ describe('findCanonical', () => {
 
         await findCanonical(value, { fetchFn, repairUrlFn: appendingRepairUrlFn })
 
-        expect(fetchedUrls).toContain(expected)
+        expect(fetchedUrls).toEqual(expected)
       })
 
       it('should prefer Link header self URL over feed self URL', async () => {
