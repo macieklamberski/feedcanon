@@ -71,9 +71,9 @@ describe('bloggerRewrite', () => {
   })
 
   describe('rewrite', () => {
-    it('should normalize http to https', () => {
+    it('should keep the http scheme of the URL', () => {
       const value = new URL('http://www.blogger.com/feeds/123/posts/default')
-      const expected = 'https://www.blogger.com/feeds/123/posts/default'
+      const expected = 'http://www.blogger.com/feeds/123/posts/default'
 
       expect(bloggerRewrite.rewrite(value).href).toBe(expected)
     })
@@ -143,9 +143,9 @@ describe('bloggerRewrite', () => {
       expect(bloggerRewrite.rewrite(value).href).toBe(expected)
     })
 
-    it('should normalize the host and scheme of a page that is no feed', () => {
+    it('should normalize the host of a page that is no feed', () => {
       const value = new URL('http://example.blogspot.de/2020/01/post.html')
-      const expected = 'https://example.blogspot.com/2020/01/post.html'
+      const expected = 'http://example.blogspot.com/2020/01/post.html'
 
       expect(bloggerRewrite.rewrite(value).href).toBe(expected)
     })

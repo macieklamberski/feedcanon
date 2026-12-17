@@ -3452,11 +3452,12 @@ describe('findCanonical', () => {
       expect(await findCanonical(value, options)).toBe(expected)
     })
 
-    it('should resolve an http www Blogspot URL to the https URL without www', async () => {
+    it('should resolve an http www Blogspot URL without www, on https when it serves the same feed', async () => {
       const value = 'http://www.example.blogspot.com/feeds/posts/default'
       const expected = 'https://example.blogspot.com/feeds/posts/default'
       const options = toOptions({
         fetchFn: createMockFetch({
+          'http://example.blogspot.com/feeds/posts/default': { body: '<feed></feed>' },
           'https://example.blogspot.com/feeds/posts/default': { body: '<feed></feed>' },
         }),
         parser: createMockParser(undefined),
