@@ -245,7 +245,7 @@ const resolveCanonical = async (
   if (httpInputUrl !== resolveFeedScheme(trimmedInputUrl)) {
     const httpRequestUrl = resolveAndApplyRewrites(httpInputUrl)
 
-    // A rewrite that forces https, such as bloggerRewrite, maps both forms to one URL.
+    // A rewrite that writes one scheme maps both forms to one URL.
     if (httpRequestUrl && httpRequestUrl !== initialRequestUrl) {
       initialRequestUrls.push(httpRequestUrl)
     }

@@ -36,9 +36,9 @@ describe('mediumRewrite', () => {
       expect(mediumRewrite.rewrite(value).href).toBe(expected)
     })
 
-    it('should rewrite a user feed on the www host over http', () => {
+    it('should rewrite a user feed on the www host and keep http', () => {
       const value = new URL('http://www.medium.com/feed/@alice')
-      const expected = 'https://medium.com/@alice/feed'
+      const expected = 'http://medium.com/@alice/feed'
 
       expect(mediumRewrite.rewrite(value).href).toBe(expected)
     })
