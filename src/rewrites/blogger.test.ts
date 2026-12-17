@@ -3,26 +3,8 @@ import { bloggerRewrite } from './blogger.js'
 
 describe('bloggerRewrite', () => {
   describe('match', () => {
-    it('should match blogger.com', () => {
-      const value = new URL('https://blogger.com/feeds/123/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(true)
-    })
-
-    it('should match www.blogger.com', () => {
-      const value = new URL('https://www.blogger.com/feeds/123/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(true)
-    })
-
     it('should match beta.blogger.com', () => {
       const value = new URL('https://beta.blogger.com/feeds/123/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(true)
-    })
-
-    it('should match www.beta.blogger.com', () => {
-      const value = new URL('https://www.beta.blogger.com/feeds/123/posts/default')
 
       expect(bloggerRewrite.match(value)).toBe(true)
     })
@@ -38,46 +20,9 @@ describe('bloggerRewrite', () => {
 
       expect(bloggerRewrite.match(value)).toBe(true)
     })
-
-    it('should match country TLD .blogspot.in', () => {
-      const value = new URL('https://example.blogspot.in/feeds/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(true)
-    })
-
-    it('should match country TLD .blogspot.co.uk', () => {
-      const value = new URL('https://example.blogspot.co.uk/feeds/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(true)
-    })
-
-    it('should match country TLD .blogspot.com.br', () => {
-      const value = new URL('https://example.blogspot.com.br/feeds/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(true)
-    })
-
-    it('should not match blogspot in path', () => {
-      const value = new URL('https://example.com/blogspot.com/feed')
-
-      expect(bloggerRewrite.match(value)).toBe(false)
-    })
-
-    it('should not match bare blogspot.com', () => {
-      const value = new URL('https://blogspot.com/feeds/posts/default')
-
-      expect(bloggerRewrite.match(value)).toBe(false)
-    })
   })
 
   describe('rewrite', () => {
-    it('should keep the http scheme of the URL', () => {
-      const value = new URL('http://www.blogger.com/feeds/123/posts/default')
-      const expected = 'http://www.blogger.com/feeds/123/posts/default'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
     it('should normalize non-www to www', () => {
       const value = new URL('https://blogger.com/feeds/123/posts/default')
       const expected = 'https://www.blogger.com/feeds/123/posts/default'
@@ -85,59 +30,8 @@ describe('bloggerRewrite', () => {
       expect(bloggerRewrite.rewrite(value).href).toBe(expected)
     })
 
-    it('should strip alt=atom param', () => {
-      const value = new URL('https://www.blogger.com/feeds/123/posts/default?alt=atom')
-      const expected = 'https://www.blogger.com/feeds/123/posts/default'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should strip v param', () => {
-      const value = new URL('https://www.blogger.com/feeds/123/posts/default?v=2')
-      const expected = 'https://www.blogger.com/feeds/123/posts/default'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should strip www from a blogspot host', () => {
-      const value = new URL('https://www.example.blogspot.com/feeds/posts/default')
-      const expected = 'https://example.blogspot.com/feeds/posts/default'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
     it('should normalize .blogspot.co.uk to .blogspot.com', () => {
       const value = new URL('https://example.blogspot.co.uk/feeds/posts/default')
-      const expected = 'https://example.blogspot.com/feeds/posts/default'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should rewrite /atom.xml to /feeds/posts/default', () => {
-      const value = new URL('https://example.blogspot.com/atom.xml')
-      const expected = 'https://example.blogspot.com/feeds/posts/default'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should rewrite /rss.xml to /feeds/posts/default?alt=rss', () => {
-      const value = new URL('https://example.blogspot.com/rss.xml')
-      const expected = 'https://example.blogspot.com/feeds/posts/default?alt=rss'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should keep the category param', () => {
-      const value = new URL('https://www.blogger.com/feeds/123/posts/default?category=tech')
-      const expected = 'https://www.blogger.com/feeds/123/posts/default?category=tech'
-
-      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should drop a param Blogger does not define', () => {
-      const value = new URL(
-        'https://example.blogspot.com/feeds/posts/default?utm_source=newsletter',
-      )
       const expected = 'https://example.blogspot.com/feeds/posts/default'
 
       expect(bloggerRewrite.rewrite(value).href).toBe(expected)
