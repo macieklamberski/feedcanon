@@ -15,6 +15,7 @@ import {
   type ResolveUrlFn,
   resolveFeedScheme,
   setKey,
+  trimString,
   type UrlHookName,
   upgradeScheme,
 } from 'trousse'
@@ -178,6 +179,17 @@ const resolveCanonical = async (
     return applyRewrites(url, rewrites, (error) => {
       callQuietly(onError, error, { phase: 'rewrite', url })
     })
+  }
+
+  // A blank cleanUrlFn answer drops the url.
+  const cleanUrl = (url: string): string | undefined => {
+    const cleanedUrl = hooks.cleanUrl(url)
+
+    if (!trimString(cleanedUrl)) {
+      return
+    }
+
+    return cleanedUrl
   }
 
   // Infinity would never run out, so only a finite number replaces the default.
@@ -397,9 +409,9 @@ const resolveCanonical = async (
       continue
     }
 
-    const cleanedSelfRequestUrl = hooks.cleanUrl(selfRequestUrl)
+    const cleanedSelfRequestUrl = cleanUrl(selfRequestUrl)
 
-    if (!selfRequestUrls.includes(cleanedSelfRequestUrl)) {
+    if (cleanedSelfRequestUrl && !selfRequestUrls.includes(cleanedSelfRequestUrl)) {
       selfRequestUrls.push(cleanedSelfRequestUrl)
     }
   }
@@ -671,9 +683,9 @@ const resolveCanonical = async (
   // A redirect target or the final URL of a response, with its query cleaned. A URL the cleaner
   // moves to another origin or path names one more URL nobody fetched, so it is kept as it is.
   const adoptQueryCleanedUrl = (url: string, response: FetchFnResponse): CanonicalResult => {
-    const cleanedUrl = hooks.cleanUrl(url)
+    const cleanedUrl = cleanUrl(url)
 
-    if (!isSameLocation(url, cleanedUrl) || hasFailed(cleanedUrl)) {
+    if (!cleanedUrl || !isSameLocation(url, cleanedUrl) || hasFailed(cleanedUrl)) {
       return createResult(url, response)
     }
 
@@ -688,10 +700,10 @@ const resolveCanonical = async (
     requestUrl: string,
     response: FetchFnResponse,
   ): Promise<CanonicalResult> => {
-    const cleanedUrl = hooks.cleanUrl(responseUrl)
+    const cleanedUrl = cleanUrl(responseUrl)
 
     // A cleaned URL that failed earlier in the call is not trusted, even for a query-only edit.
-    if (hasFailed(cleanedUrl)) {
+    if (!cleanedUrl || hasFailed(cleanedUrl)) {
       return createResult(responseUrl, response)
     }
 
@@ -911,7 +923,7 @@ const resolveCanonical = async (
       // verification matches uncleaned. Both were looked up in existsFn when adopted.
       const adoptedResults = isVerifiedReused ? [source, initialResult] : []
       let adoptedResult = adoptedResults.find(({ url }) => {
-        return url === hooks.cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
+        return url === cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
       })
 
       if (!adoptedResult) {
@@ -1065,7 +1077,11 @@ const resolveCanonical = async (
 
         // Each form is tested alone, most wanted first: one that serves the feed but ends on
         // http must not end the search.
-        for (const url of [hooks.cleanUrl(rewrittenFinalUrl), rewrittenFinalUrl, httpsFinalUrl]) {
+        for (const url of [cleanUrl(rewrittenFinalUrl), rewrittenFinalUrl, httpsFinalUrl]) {
+          if (!url) {
+            continue
+          }
+
           const httpsFinalResult = await testHttpsUrl(url)
 
           if (httpsFinalResult) {
