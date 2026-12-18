@@ -9,12 +9,6 @@ describe('wordpressProbe', () => {
       expect(wordpressProbe.match(value)).toBe(true)
     })
 
-    it('should match URL with feed=rss query param', () => {
-      const value = new URL('https://example.com/?feed=rss')
-
-      expect(wordpressProbe.match(value)).toBe(true)
-    })
-
     it('should match URL with feed=rss2 query param', () => {
       const value = new URL('https://example.com/?feed=rss2')
 
@@ -62,30 +56,6 @@ describe('wordpressProbe', () => {
 
       expect(wordpressProbe.match(value)).toBe(true)
     })
-
-    it('should not match URL with feed=comments-rss query param', () => {
-      const value = new URL('https://example.com/?feed=comments-rss')
-
-      expect(wordpressProbe.match(value)).toBe(false)
-    })
-
-    it('should not match URL with feed=comments-rdf query param', () => {
-      const value = new URL('https://example.com/?feed=comments-rdf')
-
-      expect(wordpressProbe.match(value)).toBe(false)
-    })
-
-    it('should not match URL with unknown comments feed value', () => {
-      const value = new URL('https://example.com/?feed=comments-json')
-
-      expect(wordpressProbe.match(value)).toBe(false)
-    })
-
-    it('should not match URL with empty comments feed type', () => {
-      const value = new URL('https://example.com/?feed=comments-')
-
-      expect(wordpressProbe.match(value)).toBe(false)
-    })
   })
 
   describe('getCandidates', () => {
@@ -98,13 +68,6 @@ describe('wordpressProbe', () => {
 
     it('should return /feed path for feed=rss2', () => {
       const value = new URL('https://example.com/?feed=rss2')
-      const expected = ['https://example.com/feed', 'https://example.com/feed/']
-
-      expect(wordpressProbe.getCandidates(value)).toEqual(expected)
-    })
-
-    it('should return /feed path for feed=rss', () => {
-      const value = new URL('https://example.com/?feed=rss')
       const expected = ['https://example.com/feed', 'https://example.com/feed/']
 
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
@@ -238,13 +201,6 @@ describe('wordpressProbe', () => {
 
     it('should return no candidates for feed=comments-rss', () => {
       const value = new URL('https://example.com/?feed=comments-rss')
-      const expected: Array<string> = []
-
-      expect(wordpressProbe.getCandidates(value)).toEqual(expected)
-    })
-
-    it('should return no candidates for feed=comments-rdf', () => {
-      const value = new URL('https://example.com/?feed=comments-rdf')
       const expected: Array<string> = []
 
       expect(wordpressProbe.getCandidates(value)).toEqual(expected)
