@@ -3,6 +3,7 @@
     "kvalita/biome",
     "kvalita/biome-library",
     "kvalita/biome-trousse",
-    "kvalita/biome-locales"
+    "kvalita/biome-locales",
+    "kvalita/biome-url-hooks"
   ]
 }
