@@ -660,9 +660,9 @@ const resolveCanonical = async (
   }
 
   const isSameLocation = (url: string, otherUrl: string): boolean => {
-    // biome-ignore lint/plugin: A response url, already past the hooks, is read as fetched.
+    // biome-ignore lint/plugin/noUrlHookBypass: A response or redirect url is read as the server sent it, never repaired.
     const parsed = parseUrl(url)
-    // biome-ignore lint/plugin: The cleaned url is the answer of cleanUrlFn, the last hook.
+    // biome-ignore lint/plugin/noUrlHookBypass: The cleaned url is the answer of cleanUrlFn, the last hook.
     const otherParsed = parseUrl(otherUrl)
 
     return parsed?.origin === otherParsed?.origin && parsed?.pathname === otherParsed?.pathname
@@ -946,7 +946,7 @@ const resolveCanonical = async (
     // case serves another response, which does not match. Include the source so Phase 7 finds the
     // winning URL's place in the tier order.
     const baseUrls = [source.url]
-    // biome-ignore lint/plugin: The source is a url the search fetched, already past the hooks.
+    // biome-ignore lint/plugin/noUrlHookBypass: A response, redirect or tier url is read as the server sent it, never repaired.
     const lowercaseUrl = parseUrl(source.url)
 
     if (lowercaseUrl) {

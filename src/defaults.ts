@@ -153,7 +153,7 @@ const getXmlBaseUrl = (
     return
   }
 
-  // biome-ignore lint/plugin: Tests whether xml:base is absolute as written, before any hook.
+  // biome-ignore lint/plugin/noUrlHookBypass: Tests whether xml:base is absolute as written, before any hook.
   if (!responseUrl && !parseUrl(base)) {
     return
   }
