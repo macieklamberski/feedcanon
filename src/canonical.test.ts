@@ -7571,6 +7571,68 @@ describe('findCanonical', () => {
 
         expect(await findCanonical(value, options)).toBe(value)
       })
+
+      it('should not look up an empty cleaned URL in existsFn', async () => {
+        const value = 'http://example.com/feed'
+        const existsCalls: Array<string> = []
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { status: 500 },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: () => '',
+          existsFn: (url) => {
+            existsCalls.push(url)
+          },
+        })
+        const expected = [
+          'http://example.com/feed',
+          'https://example.com/feed',
+          'https://example.com/feed/',
+          'http://example.com/feed/',
+          'https://www.example.com/feed',
+          'http://www.example.com/feed',
+          'https://www.example.com/feed/',
+          'http://www.example.com/feed/',
+        ]
+
+        await findCanonical(value, options)
+
+        expect(existsCalls).toEqual(expected)
+      })
+
+      it('should not look up a whitespace-only cleaned URL in existsFn', async () => {
+        const value = 'http://example.com/feed'
+        const existsCalls: Array<string> = []
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { status: 500 },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: () => ' ',
+          existsFn: (url) => {
+            existsCalls.push(url)
+          },
+        })
+        const expected = [
+          'http://example.com/feed',
+          'https://example.com/feed',
+          'https://example.com/feed/',
+          'http://example.com/feed/',
+          'https://www.example.com/feed',
+          'http://www.example.com/feed',
+          'https://www.example.com/feed/',
+          'http://www.example.com/feed/',
+        ]
+
+        await findCanonical(value, options)
+
+        expect(existsCalls).toEqual(expected)
+      })
     })
 
     describe('defaults', () => {
