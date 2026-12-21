@@ -181,15 +181,23 @@ const resolveCanonical = async (
     })
   }
 
-  // A blank cleanUrlFn answer drops the url.
+  // URLs cleanUrlFn answered blank for: the caller rejects them, so none is ever the result.
+  const rejectedUrls: Array<string> = []
+
   const cleanUrl = (url: string): string | undefined => {
     const cleanedUrl = hooks.cleanUrl(url)
 
     if (!trimString(cleanedUrl)) {
+      rejectedUrls.push(url)
+
       return
     }
 
     return cleanedUrl
+  }
+
+  const isRejected = (url: string): boolean => {
+    return rejectedUrls.includes(url)
   }
 
   // Infinity would never run out, so only a finite number replaces the default.
@@ -575,6 +583,10 @@ const resolveCanonical = async (
     const lookupUrls = new Set(schemeUrls.flatMap((schemeUrl) => createUrlSpellings(schemeUrl)))
 
     for (const lookupUrl of lookupUrls) {
+      if (isRejected(lookupUrl)) {
+        continue
+      }
+
       if (!Object.hasOwn(existingData, lookupUrl)) {
         setKey(existingData, lookupUrl, await existsFn(lookupUrl))
       }
@@ -818,6 +830,10 @@ const resolveCanonical = async (
         return selfResult
       }
 
+      if (isRejected(selfResult.url)) {
+        continue
+      }
+
       candidateSource = selfResult
       break
     }
@@ -837,8 +853,14 @@ const resolveCanonical = async (
 
     const response = await fetchAndCompare(probeUrl)
 
-    if (response) {
-      return adoptResponseUrl(response, probeUrl)
+    if (!response) {
+      return
+    }
+
+    const probeResult = await adoptResponseUrl(response, probeUrl)
+
+    if (!isRejected(probeResult.url)) {
+      return probeResult
     }
   }
 
@@ -894,6 +916,10 @@ const resolveCanonical = async (
     { isVerifiedReused = true } = {},
   ): Promise<CandidateTest | undefined> => {
     for (const candidateUrl of urls) {
+      if (isRejected(candidateUrl)) {
+        continue
+      }
+
       // The source was verified when adopted. Reaching it means no earlier tier served the feed,
       // so it wins over every later one.
       if (isVerifiedReused && candidateUrl === source.url) {
@@ -933,6 +959,10 @@ const resolveCanonical = async (
       }
 
       const targetResult = await adoptHttpsTarget(candidateUrl, adoptedResult)
+
+      if (isRejected(targetResult.url)) {
+        continue
+      }
 
       // A target that is the source itself was tested already, so the search ends on it.
       if (targetResult.url === source.url) {
@@ -1115,6 +1145,10 @@ const resolveCanonical = async (
   }
 
   const searchResult = await searchFrom(candidateSource)
+
+  if (isRejected(searchResult.url)) {
+    return
+  }
 
   if (!searchResult.uncleanedUrl || !hasFailed(searchResult.url)) {
     return searchResult
