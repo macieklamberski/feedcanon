@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, spyOn } from 'bun:test'
 import { runInNewContext } from 'node:vm'
 import { resolveUrl, sleep } from 'trousse'
 import { findCanonical } from './canonical.js'
-import { defaultParser } from './defaults.js'
+import { defaultParser, defaultTiers } from './defaults.js'
 import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
@@ -2683,6 +2683,38 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBe(value)
+      })
+
+      it('should strip the fragment for a tier with the deprecated stripHash', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ stripHash: true }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should keep the fragment when the deprecated stripHash turns off a default tier', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://example.com/feed#latest'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ ...defaultTiers[0], stripHash: false }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
       })
 
       it('should fall back to original when all candidates fail', async () => {

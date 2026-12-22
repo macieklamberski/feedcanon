@@ -47,7 +47,10 @@ export type Probe = {
 export type Tier = Omit<
   NormalizeOptions,
   'stripQueryParams' | 'stripRootSlash' | 'normalizeUnicode'
->
+> & {
+  /** @deprecated Use `stripFragment` instead. Removed in 4.0.0. */
+  stripHash?: boolean
+}
 
 export type FetchResponseData<TResponse extends FetchFnResponse = FetchFnResponse> = {
   url: string

@@ -1027,10 +1027,13 @@ const resolveCanonical = async (
 
     const candidateUrls = new Set<string>()
 
-    for (const tier of tiers) {
+    for (const { stripHash, ...tier } of tiers) {
+      // The old name wins, since a tier spread from a default one holds both.
+      const normalizeOptions = { ...tier, stripFragment: stripHash ?? tier.stripFragment }
+
       for (const url of baseUrls) {
         // A tier can strip the scheme, and the parser accepts only absolute URLs.
-        const candidateUrl = parseHttpHref(addMissingScheme(normalizeUrl(url, tier)))
+        const candidateUrl = parseHttpHref(addMissingScheme(normalizeUrl(url, normalizeOptions)))
 
         if (candidateUrl) {
           candidateUrls.add(rewriteUrl(candidateUrl))
