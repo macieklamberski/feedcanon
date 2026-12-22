@@ -8253,21 +8253,21 @@ describe('findCanonical', () => {
       })
 
       it('should return an accepted https URL without hops left when cleanUrlFn rejects every http URL', async () => {
-        const value = 'http://example.com/feed'
+        const value = 'http://example.com/feed?utm=1'
         const expected = 'https://example.com/feed'
         const body = '<feed></feed>'
         const options = toOptions({
           fetchFn: createMockFetch({
-            'http://example.com/feed': { body },
+            'http://example.com/feed?utm=1': { body },
             'https://example.com/feed': {
               body,
-              url: 'http://example.com/feed',
+              url: 'http://example.com/feed?utm=1',
               redirects: [{ url: 'https://example.com/feed', status: 301 }],
             },
           }),
           parser: createMockParser(undefined),
           cleanUrlFn: (url) => {
-            return url.startsWith('http://') ? '' : url
+            return url.startsWith('http://') ? '' : url.replace('?utm=1', '')
           },
           maxHops: 0,
         })
