@@ -6642,6 +6642,27 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBeUndefined()
         })
 
+        it('should return the redirect target as answered when resolveUrlFn moves it', async () => {
+          const value = 'https://example.com/feed'
+          const expected = 'https://old.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://old.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 301 }],
+              },
+              'https://old.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              return resolveUrl(url, baseUrl)?.replace('old.example.com', 'new.example.com')
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
         it('should not fetch a rewritten URL resolveUrlFn refuses', async () => {
           const value = 'https://example.com/feed'
           const expected: Array<string> = []
@@ -8444,6 +8465,24 @@ describe('findCanonical', () => {
 
     it('should fall back to http when https throws for feed:// input URL', async () => {
       const value = 'feed://example.com/feed'
+      const expected = 'http://example.com/feed'
+      const body = '<feed></feed>'
+      const options = toOptions({
+        fetchFn: (url: string) => {
+          if (url.startsWith('https://')) {
+            throw new Error('Connection refused')
+          }
+
+          return { status: 200, url, body, headers: new Headers() }
+        },
+        parser: createMockParser(undefined),
+      })
+
+      expect(await findCanonical(value, options)).toBe(expected)
+    })
+
+    it('should fall back to http when https throws for an input URL without a scheme', async () => {
+      const value = 'example.com/feed'
       const expected = 'http://example.com/feed'
       const body = '<feed></feed>'
       const options = toOptions({

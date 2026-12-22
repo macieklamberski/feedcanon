@@ -1,6 +1,5 @@
 import { parseFeed } from 'feedsmith'
 import {
-  type ComposedUrlHooks,
   composeUrlHooks,
   createAcceptHeader,
   feedMimeTypes,
@@ -143,21 +142,6 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
   }
 }
 
-// A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
-// §2, RFC 3986 §5.1). Without it, only an xml:base that names its own host applies. Feedsmith keeps
-// only the root element's xml:base.
-const getXmlBaseUrl = (
-  base: string | undefined,
-  responseUrl: string | undefined,
-  hooks: ComposedUrlHooks,
-): string | undefined => {
-  if (!base) {
-    return
-  }
-
-  return hooks.resolveUrl(base, responseUrl) ?? responseUrl
-}
-
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
   parse: (body) => {
     try {
@@ -169,22 +153,13 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
 
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
-      const feedUrl = parsed.feed.feed_url
-
-      if (!feedUrl) {
-        return
-      }
-
-      return hooks.repairUrl(feedUrl, responseUrl)
+      return hooks.repairUrl(parsed.feed.feed_url, responseUrl)
     }
 
+    // A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
+    // §2, RFC 3986 §5.1). Feedsmith keeps only the root element's xml:base.
     const href = retrieveSelfLink(parsed)?.href
-
-    if (!href) {
-      return
-    }
-
-    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl, hooks)
+    const xmlBaseUrl = hooks.resolveUrl(parsed.feed.xml?.base, responseUrl)
 
     if (!xmlBaseUrl) {
       return hooks.repairUrl(href, responseUrl)
