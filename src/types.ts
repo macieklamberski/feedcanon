@@ -50,6 +50,8 @@ export type Tier = Omit<
 > & {
   /** @deprecated Use `stripFragment` instead. Removed in 4.0.0. */
   stripHash?: boolean
+  /** @deprecated Use `stripScheme` instead, which wins when both are set. Removed in 4.0.0. */
+  stripProtocol?: boolean
 }
 
 export type FetchResponseData<TResponse extends FetchFnResponse = FetchFnResponse> = {

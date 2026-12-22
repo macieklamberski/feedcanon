@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, spyOn } from 'bun:test'
 import { runInNewContext } from 'node:vm'
 import { resolveUrl, sleep } from 'trousse'
 import { findCanonical } from './canonical.js'
-import { defaultParser, defaultTiers } from './defaults.js'
+import { defaultNormalizeOptions, defaultParser, defaultTiers } from './defaults.js'
 import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
@@ -2729,6 +2729,38 @@ describe('findCanonical', () => {
             'https://example.com/feed': { body },
           }),
           tiers: [{ ...defaultTiers[0], stripHash: false }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should keep the fragment when stripFragment turns off the default options', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://example.com/feed#latest'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ ...defaultNormalizeOptions, stripScheme: false, stripFragment: false }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should strip the scheme for a tier with the deprecated stripProtocol', async () => {
+        const value = 'http://example.com/feed'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ stripProtocol: true }],
           parser: createMockParser(undefined),
         })
 

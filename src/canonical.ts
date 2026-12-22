@@ -994,9 +994,14 @@ const resolveCanonical = async (
 
     const candidateUrls = new Set<string>()
 
-    for (const { stripHash, ...tier } of tiers) {
-      // The old name wins, since a tier spread from a default one holds both.
-      const normalizeOptions = { ...tier, stripFragment: stripHash ?? tier.stripFragment }
+    for (const { stripHash, stripProtocol, ...tier } of tiers) {
+      // A tier spread from the default options holds both names, so either one turns it off.
+      const isFragmentKept = stripHash === false || tier.stripFragment === false
+      const normalizeOptions = {
+        ...tier,
+        stripScheme: tier.stripScheme ?? stripProtocol,
+        stripFragment: !isFragmentKept && (stripHash ?? tier.stripFragment),
+      }
 
       for (const url of baseUrls) {
         // A tier can strip the scheme, and the parser accepts only absolute URLs.
