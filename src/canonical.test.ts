@@ -8765,6 +8765,34 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should handle a bare domain with an empty port before the path', async () => {
+        const value = 'www.example.com:/feed'
+        const expected = 'https://www.example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/feed': { body },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should handle a bare domain with an empty port and no path', async () => {
+        const value = 'www.example.com:'
+        const expected = 'https://www.example.com/'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/': { body },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should handle protocol-relative input URL', async () => {
         const value = '//example.com/feed.xml'
         const expected = 'https://example.com/feed.xml'
