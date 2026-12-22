@@ -5,6 +5,7 @@ import {
   composeUrlHooks,
   createUrlSpellings,
   createUrlVariants,
+  getWwwPair,
   isFiniteNumber,
   isFunction,
   isNullish,
@@ -55,6 +56,21 @@ type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
 }
 
 const permanentRedirectStatuses = [301, 308]
+
+// createUrlVariants gives a subdomain its www. form only when the URL is spelled with one, and a
+// caller can have the feed stored under that form.
+const addWww = (url: string): string => {
+  const parsed = parseHttpUrl(url)
+  const hostname = parsed && getWwwPair(parsed.hostname).at(-1)
+
+  if (!hostname) {
+    return url
+  }
+
+  parsed.hostname = hostname
+
+  return parsed.href
+}
 
 // The url hooks findCanonical takes. It passes no match hook.
 type ReportedHook = Extract<UrlHookName, ErrorContext['phase']>
@@ -415,11 +431,13 @@ const resolveCanonical = async (
       continue
     }
 
-    const cleanedSelfRequestUrl = cleanUrl(selfRequestUrl)
+    const cleanedSelfRequestUrl = cleanUrl(selfRequestUrl) ?? selfRequestUrl
 
-    if (cleanedSelfRequestUrl && !selfRequestUrls.includes(cleanedSelfRequestUrl)) {
-      selfRequestUrls.push(cleanedSelfRequestUrl)
+    if (isRejected(selfRequestUrl) || selfRequestUrls.includes(cleanedSelfRequestUrl)) {
+      continue
     }
+
+    selfRequestUrls.push(cleanedSelfRequestUrl)
   }
 
   // Compare initial response against another response using 2-tier matching:
@@ -499,7 +517,24 @@ const resolveCanonical = async (
 
   // Whether a URL is http: the final URL a response landed on, or the URL a result is kept under.
   const isServedOverHttp = (url: string): boolean => {
-    return !!parseHttpHref(url)?.startsWith('http://')
+    return parseHttpUrl(url)?.protocol === 'http:'
+  }
+
+  // Its final URL, or the URL before its first temporary redirect, since a client keeps using the
+  // URI it requested through a 302, 303 or 307.
+  // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
+  const getKeptUrl = (response: FetchFnResponse): string => {
+    const temporaryRedirect = response.redirects?.find((redirect) => {
+      return !permanentRedirectStatuses.includes(redirect.status)
+    })
+
+    return temporaryRedirect?.url ?? response.url
+  }
+
+  // A response URL that is not http(s), such as the blank one of a fetchFn that reports none, is
+  // not refused: the URL that was requested stands in for it.
+  const isRefusedUrl = (url: string): boolean => {
+    return isPresent(parseHttpUrl(url)) && !parseHttpHref(url)
   }
 
   // The URL a response fetched for requestUrl is kept under. A response that ends at requestUrl,
@@ -513,14 +548,7 @@ const resolveCanonical = async (
       return requestUrl
     }
 
-    // Its final URL, or the URL before its first temporary redirect, since a client keeps using
-    // the URI it requested through a 302, 303 or 307.
-    // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
-    const temporaryRedirect = response.redirects?.find((redirect) => {
-      return !permanentRedirectStatuses.includes(redirect.status)
-    })
-
-    return parseHttpHref(temporaryRedirect?.url ?? response.url)
+    return parseHttpHref(getKeptUrl(response))
   }
 
   // Phases can adopt the same URL again, so each URL is looked up in existsFn once.
@@ -544,6 +572,10 @@ const resolveCanonical = async (
     const response = await fetchSuccess(url)
 
     if (!response) {
+      return
+    }
+
+    if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(response))) {
       return
     }
 
@@ -1029,7 +1061,7 @@ const resolveCanonical = async (
     const leftUrls = [initialRequestUrl, ...startedUrls]
 
     for (const baseUrl of [...candidateUrls, winningUrl, ...leftUrls]) {
-      for (const variantUrl of createUrlVariants(baseUrl)) {
+      for (const variantUrl of createUrlVariants(addWww(baseUrl))) {
         const existingUrl = await findExistingUrl(variantUrl)
 
         if (!existingUrl) {
