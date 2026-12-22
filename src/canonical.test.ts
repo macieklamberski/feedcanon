@@ -286,6 +286,7 @@ describe('findCanonical', () => {
         const value = 'https://example.com/feed'
         const expected = [
           'https://example.com/feed/repaired',
+          'https://example.com/blog//feed.xml/repaired',
           'https://example.com/blog/feed.xml/repaired',
         ]
         const body = `
