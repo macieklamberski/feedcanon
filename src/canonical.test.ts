@@ -277,6 +277,24 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
       })
 
+      it('should resolve relative self URL against scheme-less xml:base with a port', async () => {
+        const value = 'https://example.com/feed'
+        const expected = 'https://example.org:8080/blog/feed.atom'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.org:8080/blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.atom"/>
+          </feed>
+        `
+        const fetchFn = createMockFetch({
+          'https://example.com/feed': { body },
+          'https://example.org:8080/blog/feed.atom': { body },
+        })
+
+        expect(await findCanonical(value, { fetchFn })).toBe(expected)
+      })
+
       it('should repair self URL before resolving it against xml:base', async () => {
         const value = 'https://example.com/old/feed.xml'
         const expected = 'https://example.com/feed.xml'
