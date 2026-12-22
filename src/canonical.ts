@@ -183,23 +183,23 @@ const resolveCanonical = async (
     })
   }
 
-  // URLs cleanUrlFn answered blank for: the caller rejects them, so none is ever the result.
-  const rejectedUrls: Array<string> = []
+  // Whether cleanUrlFn answered blank for a URL: the caller rejects it, so it is never the result.
+  const rejections: Record<string, boolean> = {}
 
   const cleanUrl = (url: string): string | undefined => {
     const cleanedUrl = hooks.cleanUrl(url)
+    const isBlank = !trimString(cleanedUrl)
 
-    if (!trimString(cleanedUrl)) {
-      rejectedUrls.push(url)
+    setKey(rejections, url, isBlank)
 
-      return
+    if (!isBlank) {
+      return cleanedUrl
     }
-
-    return cleanedUrl
   }
 
+  // A URL can win before any phase cleans it, so one not asked about yet is asked about here.
   const isRejected = (url: string): boolean => {
-    return rejectedUrls.includes(url)
+    return rejections[url] ?? !cleanUrl(url)
   }
 
   // Infinity would never run out, so only a finite number replaces the default.
@@ -776,6 +776,11 @@ const resolveCanonical = async (
     }
 
     const httpsTargetUrl = upgradeScheme(targetResult.url)
+
+    if (isRejected(httpsTargetUrl)) {
+      return targetResult
+    }
+
     const httpsTargetResponse = await fetchAndCompare(httpsTargetUrl)
 
     if (!httpsTargetResponse || isServedOverHttp(httpsTargetResponse.url)) {
@@ -1149,10 +1154,44 @@ const resolveCanonical = async (
     return httpsResult
   }
 
-  const searchResult = await searchFrom(candidateSource)
+  // The first URL that served the feed in this call and is not rejected, cleaned when its cleaned
+  // form is not rejected either.
+  const findServedResult = async (): Promise<CanonicalResult | undefined> => {
+    for (const [requestUrl, response] of [...comparedResponses]) {
+      if (!response) {
+        continue
+      }
 
+      for (const servedUrl of [
+        getFetchedSourceUrl(response, requestUrl),
+        parseHttpHref(response.url),
+      ]) {
+        if (!servedUrl || isRejected(servedUrl)) {
+          continue
+        }
+
+        const cleanedResult = await adoptCleanedUrl(servedUrl, servedUrl, response)
+
+        if (isRejected(cleanedResult.url)) {
+          return findCanonicalResult(createResult(servedUrl, response))
+        }
+
+        return findCanonicalResult(cleanedResult)
+      }
+    }
+  }
+
+  let searchResult = await searchFrom(candidateSource)
+
+  // A search from a rejected source ends on it when none of its candidates serves the feed.
   if (isRejected(searchResult.url)) {
-    return
+    const servedResult = await findServedResult()
+
+    if (!servedResult || isPresent(servedResult.data)) {
+      return servedResult
+    }
+
+    searchResult = await searchFrom(servedResult)
   }
 
   if (!searchResult.uncleanedUrl || !hasFailed(searchResult.url)) {
