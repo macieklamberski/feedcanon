@@ -1,4 +1,4 @@
-import { coerceArray, isPresent, parseUrl } from 'trousse'
+import { coerceArray, isPresent, parseBuiltUrl, toBuiltUrl } from 'trousse'
 import { type FeedFormat, wordpress } from 'urlatlas'
 import type { Probe } from '../types.js'
 
@@ -40,11 +40,11 @@ const getFeedPath = (url: URL, feedParam: FeedParam): string | undefined => {
 
     const [mainUrl, ...aliasUrls] = coerceArray(spellings.uri)
     const isListed = aliasUrls.some((aliasUrl) => {
-      return parseUrl(aliasUrl)?.searchParams.get('feed') === feedParam.value
+      return parseBuiltUrl(toBuiltUrl(aliasUrl))?.searchParams.get('feed') === feedParam.value
     })
 
     if (isListed) {
-      return parseUrl(mainUrl)?.pathname
+      return parseBuiltUrl(toBuiltUrl(mainUrl))?.pathname
     }
   }
 }
