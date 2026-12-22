@@ -15,9 +15,9 @@ export type { CleanUrlFn, RepairUrlFn, ResolveUrlFn } from 'trousse'
 // a ParsedFeed type directly.
 export type DefaultParserResult = ReturnType<typeof import('feedsmith').parseFeed<string>>
 
-// Parser adapter interface for generic feed parser support. getSelfUrl returns the self URL repaired
-// with the repairUrlFn it gets, since findCanonical only resolves it. A join it makes itself, such
-// as one against xml:base, goes through the resolveUrlFn it gets.
+// Parser adapter interface for generic feed parser support. findCanonical repairs and resolves the
+// self URL getSelfUrl returns. A join getSelfUrl makes itself, such as one against xml:base, goes
+// through the resolveUrlFn it gets, which repairs the URL first.
 export type ParserAdapter<T> = {
   parse: (body: string) => MaybePromise<T | undefined>
   getSelfUrl: (
@@ -114,7 +114,7 @@ export type FindCanonicalOptions<
   parser?: ParserAdapter<TFeed> // Required to extract selfUrl from feed
   fetchFn?: FetchFn<TResponse>
   repairUrlFn?: RepairUrlFn // Repair the input URL, xml:base and self URLs before resolving them (default: repairUrl from trousse)
-  resolveUrlFn?: ResolveUrlFn // Join the input URL, xml:base and self URLs to their base (default: resolveUrl from trousse)
+  resolveUrlFn?: ResolveUrlFn // Join the input URL, xml:base and self URLs to their base, and refuse any URL (default: resolveUrl from trousse)
   cleanUrlFn?: CleanUrlFn // Clean URLs before candidate generation (e.g., strip tracking params)
   existsFn?: ExistsFn<TExisting> // Check if URLs exist in database
   rewrites?: Array<Rewrite> // URL rewrites (e.g., FeedBurner)

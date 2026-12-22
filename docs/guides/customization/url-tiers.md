@@ -29,7 +29,7 @@ Each tier accepts all of trousse's `NormalizeOptions` except `stripQueryParams`,
 | `stripHostTrailingDot` | `true` |
 | `stripTrailingSlash` | `true` |
 | `collapseSlashes` | `true` |
-| `stripHash` | `true` |
+| `stripFragment` | `true` |
 | `sortQueryParams` | `true` |
 | `stripQuery` | `false` |
 | `stripEmptyQuery` | `true` |
@@ -65,7 +65,7 @@ const url = await findCanonical('https://example.com/feed', {
       stripWww: true,
       stripTrailingSlash: true,
       collapseSlashes: true,
-      stripHash: true,
+      stripFragment: true,
       stripQuery: true,
       normalizeEncoding: true,
     },

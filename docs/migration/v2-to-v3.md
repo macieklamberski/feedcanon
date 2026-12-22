@@ -29,7 +29,7 @@ Use this checklist to ensure a complete migration:
 
 - Upgrade to Node.js 22 or later
 - Upgrade feedsmith to 3.1 or later
-- Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
+- Import `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme`, `resolveUrl`, `upgradeScheme` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
 - Read errors thrown by `cleanUrlFn` or `repairUrlFn` in `onError` (3.0.1). On 3.0.0 they reject, so catch them around `findCanonical`
@@ -39,7 +39,7 @@ Use this checklist to ensure a complete migration:
 
 ### URL Utilities Removed
 
-The deprecated re-exports of trousse functions have been removed from `feedcanon`: `addMissingProtocol`, `fixMalformedProtocol`, `normalizeUrl`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type. Feedcanon 2.x took them from trousse already. Four of them carry the scheme in their trousse name, and the protocol names remain there as deprecated aliases.
+The deprecated re-exports of trousse functions have been removed from `feedcanon`: `addMissingProtocol`, `fixMalformedProtocol`, `normalizeUrl`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type. Feedcanon 2.x took them from trousse already. Four of them carry the scheme in their trousse name, and trousse 5 no longer has the protocol names.
 
 #### Before (2.x)
 ```typescript
@@ -53,7 +53,7 @@ import { addMissingScheme, upgradeScheme, type NormalizeOptions } from 'trousse'
 
 #### Migration Steps
 1. Import every removed name from trousse
-2. Optionally rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`: the protocol names still work in trousse as deprecated aliases
+2. Rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`
 3. Read the next section if you used `normalizeUrl`
 4. If you used `resolveUrl`, read the [trousse 4.0.0 release notes](https://github.com/macieklamberski/trousse/releases/tag/v4.0.0): its `resolveUrl` no longer repairs URLs
 
