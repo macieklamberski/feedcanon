@@ -1,4 +1,4 @@
-import { normalizeUrl, parseUrl } from 'trousse'
+import { normalizeUrl, parseBuiltUrl, toBuiltUrl } from 'trousse'
 import { blogger, blogspot, getMainFeedUrl, getMainSiteUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
@@ -15,7 +15,7 @@ const cleanUrl = (url: URL): URL => {
     sortQueryParams: true,
   })
 
-  return parseUrl(normalized) ?? url
+  return parseBuiltUrl(toBuiltUrl(normalized)) ?? url
 }
 
 export const bloggerRewrite: Rewrite = {
@@ -28,10 +28,12 @@ export const bloggerRewrite: Rewrite = {
     // The feeds, their legacy paths and their parameters come from urlatlas's rows, as do the
     // host and scheme of any page. A URL is tried as given first, then cleaned, since a row can
     // write what cleaning removes.
-    const mainUrl = parseUrl(
-      getMainFeedUrl(url.href, platforms) ??
-        getMainFeedUrl(cleanedUrl.href, platforms) ??
-        getMainSiteUrl(cleanedUrl.href, platforms),
+    const mainUrl = parseBuiltUrl(
+      toBuiltUrl(
+        getMainFeedUrl(url.href, platforms) ??
+          getMainFeedUrl(cleanedUrl.href, platforms) ??
+          getMainSiteUrl(cleanedUrl.href, platforms),
+      ),
     )
 
     if (!mainUrl) {

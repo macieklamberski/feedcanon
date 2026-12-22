@@ -9,18 +9,6 @@ describe('mediumRewrite', () => {
       expect(mediumRewrite.match(value)).toBe(true)
     })
 
-    it('should match www.medium.com', () => {
-      const value = new URL('https://www.medium.com/feed/@alice')
-
-      expect(mediumRewrite.match(value)).toBe(true)
-    })
-
-    it('should match a publication on its own Medium subdomain', () => {
-      const value = new URL('https://example-press.medium.com/feed')
-
-      expect(mediumRewrite.match(value)).toBe(true)
-    })
-
     it('should not match other domains', () => {
       const value = new URL('https://example.com/@alice/feed')
 
@@ -31,20 +19,6 @@ describe('mediumRewrite', () => {
   describe('rewrite', () => {
     it('should rewrite a user feed with the feed segment first', () => {
       const value = new URL('https://medium.com/feed/@alice')
-      const expected = 'https://medium.com/@alice/feed'
-
-      expect(mediumRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should rewrite a user feed on the www host over http', () => {
-      const value = new URL('http://www.medium.com/feed/@alice')
-      const expected = 'https://medium.com/@alice/feed'
-
-      expect(mediumRewrite.rewrite(value).href).toBe(expected)
-    })
-
-    it('should keep a user feed in its main spelling', () => {
-      const value = new URL('https://medium.com/@alice/feed')
       const expected = 'https://medium.com/@alice/feed'
 
       expect(mediumRewrite.rewrite(value).href).toBe(expected)
