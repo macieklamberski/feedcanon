@@ -544,7 +544,7 @@ const resolveCanonical = async (
 
     const redirectUrls = response.redirects?.map((redirect) => parseHttpHref(redirect.url)) ?? []
 
-    return [sourceUrl, finalUrl, ...redirectUrls.reverse(), requestUrl].find((url) => {
+    return [sourceUrl, finalUrl, requestUrl, ...redirectUrls.reverse()].find((url) => {
       return url && !isRejected(url)
     })
   }
@@ -592,7 +592,10 @@ const resolveCanonical = async (
       return
     }
 
-    servedResults.push({ url, response, feed: initialResponseFeed })
+    // A response that lands on a non-http URL is not trusted to search on from.
+    if (parseHttpHref(response.url)) {
+      servedResults.push({ url, response, feed: initialResponseFeed })
+    }
 
     if (!hasAcceptedUrl(response, url)) {
       return
@@ -851,8 +854,13 @@ const resolveCanonical = async (
   const urlsToTry: Array<string> = []
 
   for (const selfRequestUrl of selfRequestUrls) {
+    // A rejected self URL is only a way to other URLs, needed when the response URL is rejected.
+    if (isRejected(selfRequestUrl) && !isRejected(initialResult.url)) {
+      continue
+    }
+
     // A self URL equal to the response URL is already verified, so the ones after it are not tried.
-    if (selfRequestUrl === initialResult.url) {
+    if (selfRequestUrl === initialResult.url && !isRejected(selfRequestUrl)) {
       break
     }
 
@@ -967,6 +975,17 @@ const resolveCanonical = async (
       const candidateResponse = await fetchAndCompare(candidateUrl)
 
       if (!candidateResponse) {
+        const hasServed = servedResults.some(({ url }) => url === candidateUrl)
+
+        // An http candidate that served the feed and is rejected can be accepted over https.
+        if (hasServed && candidateUrl.startsWith('http://')) {
+          const httpsTest = await testCandidates([upgradeScheme(candidateUrl)], source)
+
+          if (httpsTest) {
+            return httpsTest
+          }
+        }
+
         continue
       }
 
@@ -1182,6 +1201,8 @@ const resolveCanonical = async (
 
     if (isSearchable(servedResult)) {
       searchResult = await searchFrom(servedResult)
+    } else if (!isRejected(servedResult.url)) {
+      searchResult = await findCanonicalResult(servedResult)
     }
   }
 
