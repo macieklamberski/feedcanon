@@ -144,19 +144,14 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
 }
 
 // A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
-// §2, RFC 3986 §5.1). Without it, only an absolute http(s) xml:base applies. Feedsmith keeps only
-// the root element's xml:base.
+// §2, RFC 3986 §5.1). Without it, only an xml:base that names its own host applies. Feedsmith keeps
+// only the root element's xml:base.
 const getXmlBaseUrl = (
   base: string | undefined,
   responseUrl: string | undefined,
   hooks: ComposedUrlHooks,
 ): string | undefined => {
   if (!base) {
-    return
-  }
-
-  // With no response URL, the repair would add a scheme to `//example.com/blog/`, a guess.
-  if (!responseUrl && !parseHttpUrl(base)) {
     return
   }
 
