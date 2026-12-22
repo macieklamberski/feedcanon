@@ -425,9 +425,13 @@ const resolveCanonical = async (
       continue
     }
 
-    const cleanedSelfRequestUrl = cleanUrl(selfRequestUrl)
+    let cleanedSelfRequestUrl = cleanUrl(selfRequestUrl)
 
-    if (!isRejected(cleanedSelfRequestUrl) && !selfRequestUrls.includes(cleanedSelfRequestUrl)) {
+    if (isRejected(cleanedSelfRequestUrl)) {
+      cleanedSelfRequestUrl = selfRequestUrl
+    }
+
+    if (!selfRequestUrls.includes(cleanedSelfRequestUrl)) {
       selfRequestUrls.push(cleanedSelfRequestUrl)
     }
   }
@@ -538,18 +542,35 @@ const resolveCanonical = async (
       return
     }
 
-    return [sourceUrl, finalUrl, requestUrl].find((url) => url && !isRejected(url))
+    const redirectUrls = response.redirects?.map((redirect) => parseHttpHref(redirect.url)) ?? []
+
+    return [sourceUrl, finalUrl, ...redirectUrls.reverse(), requestUrl].find((url) => {
+      return url && !isRejected(url)
+    })
+  }
+
+  // Whether a match has a URL it can be kept under. A rejected URL that redirects to an accepted
+  // one still leads there.
+  const hasAcceptedUrl = (response: FetchFnResponse, requestUrl: string): boolean => {
+    return !isRejected(requestUrl) || !!getFetchedSourceUrl(response, requestUrl)
   }
 
   // Phases can adopt the same URL again, so each URL is looked up in existsFn once.
   const existingData: Record<string, unknown> = {}
 
+  // Every URL that served the feed, rejected ones included, for a search that ends on a rejected
+  // URL to go on from.
+  const servedResults: Array<CanonicalResult> = [
+    { url: initialRequestUrl, response: initialResponse, feed: initialResponseFeed },
+  ]
+
   // Fetch URL and compare with initial response. Returns response if match, undefined otherwise.
+  // A match whose every URL is rejected is no match.
   const fetchAndCompare = async (url: string): Promise<FetchFnResponse | undefined> => {
     if (comparedResponses.has(url)) {
       const comparedResponse = comparedResponses.get(url)
 
-      if (!comparedResponse || isRejected(url)) {
+      if (!comparedResponse || !hasAcceptedUrl(comparedResponse, url)) {
         return
       }
 
@@ -571,7 +592,9 @@ const resolveCanonical = async (
       return
     }
 
-    if (isRejected(url)) {
+    servedResults.push({ url, response, feed: initialResponseFeed })
+
+    if (!hasAcceptedUrl(response, url)) {
       return
     }
 
@@ -687,7 +710,10 @@ const resolveCanonical = async (
     const targetUrl = getFetchedSourceUrl(rewrittenResponse, rewrittenUrl) ?? rewrittenUrl
 
     // A target the rewrites would change again undoes the rewrite, so the rewritten URL is kept.
-    if (targetUrl === rewrittenUrl || rewriteUrl(targetUrl) !== targetUrl) {
+    if (
+      targetUrl === rewrittenUrl ||
+      (rewriteUrl(targetUrl) !== targetUrl && !isRejected(rewrittenUrl))
+    ) {
       return adoptCleanedUrl(rewrittenUrl, rewrittenUrl, rewrittenResponse)
     }
 
@@ -955,7 +981,9 @@ const resolveCanonical = async (
       // verification matches uncleaned. Both were looked up in existsFn when adopted.
       const adoptedResults = isVerifiedReused ? [source, initialResult] : []
       let adoptedResult = adoptedResults.find(({ url }) => {
-        return url === cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
+        const isTarget = url === cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
+
+        return isTarget && !isRejected(url)
       })
 
       if (!adoptedResult) {
@@ -1143,9 +1171,20 @@ const resolveCanonical = async (
     return httpsResult
   }
 
-  const searchResult = await searchFrom(candidateSource)
+  let searchResult = await searchFrom(candidateSource)
 
-  // Only the URL the call started from can be rejected here, when nothing else served the feed.
+  // A search can end on a rejected URL only when it started there. It goes on from each other URL
+  // that served the feed, which the searches add to.
+  for (const servedResult of servedResults) {
+    if (!isRejected(searchResult.url)) {
+      break
+    }
+
+    if (isSearchable(servedResult)) {
+      searchResult = await searchFrom(servedResult)
+    }
+  }
+
   if (isRejected(searchResult.url)) {
     return
   }

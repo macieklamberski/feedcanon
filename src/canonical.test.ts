@@ -8034,6 +8034,160 @@ describe('findCanonical', () => {
         expect(results).toEqual(expected)
       })
 
+      it('should follow a rejected candidate to the accepted URL it redirects to', async () => {
+        const value = 'https://www.example.com/feed'
+        const expected = 'https://feeds.example.net/f'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/feed': { body },
+            'https://example.com/feed': {
+              body,
+              url: 'https://feeds.example.net/f',
+              redirects: [{ url: 'https://example.com/feed', status: 301 }],
+            },
+            'https://feeds.example.net/f': { body },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: (url) => {
+            return new URL(url).hostname === 'example.com' ? '' : url
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should keep an uncleaned redirect target when cleanUrlFn rejects its cleaned form', async () => {
+        const value = 'https://www.example.com/feed'
+        const expected = 'https://www.example.com/feed?utm=1'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/feed': { body },
+            'https://example.com/feed': {
+              body,
+              url: 'https://www.example.com/feed?utm=1',
+              redirects: [{ url: 'https://example.com/feed', status: 301 }],
+            },
+            'https://www.example.com/feed?utm=1': { body },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: (url) => {
+            return url === 'https://www.example.com/feed' ? '' : url.replace('?utm=1', '')
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should use an uncleaned self URL when cleanUrlFn rejects its cleaned form', async () => {
+        const value = 'https://example.com/feed'
+        const expected = 'https://example.org/rss?utm=1'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+            'https://example.org/rss?utm=1': { body },
+            'https://example.org/rss': { body },
+          }),
+          parser: createMockParser('https://example.org/rss?utm=1'),
+          cleanUrlFn: (url) => {
+            if (['https://example.com/feed', 'https://example.org/rss'].includes(url)) {
+              return ''
+            }
+
+            return url.replace('?utm=1', '')
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should use a URL in the middle of a redirect chain when cleanUrlFn rejects both ends', async () => {
+        const value = 'https://go.example.org/x'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://go.example.org/x': {
+              body,
+              url: 'https://feeds.example.net/f',
+              redirects: [
+                { url: 'https://go.example.org/x', status: 301 },
+                { url: 'https://example.com/feed', status: 301 },
+              ],
+            },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: (url) => {
+            return new URL(url).hostname !== 'example.com' ? '' : url
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should return an https URL that ends on http when cleanUrlFn rejects every http URL', async () => {
+        const value = 'http://example.com/feed'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed': { body },
+            'https://example.com/feed': {
+              body,
+              url: 'http://example.com/feed',
+              redirects: [{ url: 'https://example.com/feed', status: 301 }],
+            },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: (url) => {
+            return url.startsWith('http://') ? '' : url
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should try the https form without www when cleanUrlFn rejects every other form', async () => {
+        const value = 'http://www.example.com/feed'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://www.example.com/feed': { body },
+            'http://example.com/feed': { body },
+            'https://www.example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: (url) => {
+            return url !== 'https://example.com/feed' ? '' : url
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should search on from a self URL cleanUrlFn rejects', async () => {
+        const value = 'https://feeds.example.net/f'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://feeds.example.net/f': { body },
+            'https://www.example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          parser: createMockParser('https://www.example.com/feed'),
+          cleanUrlFn: (url) => {
+            return url !== 'https://example.com/feed' ? '' : url
+          },
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should not look up an empty cleaned URL in existsFn', async () => {
         const value = 'http://example.com/feed'
         const existsCalls: Array<string> = []
