@@ -156,6 +156,7 @@ const getXmlBaseUrl = (
   }
 
   // With no response URL, the repair would add a scheme to `example.com/blog/`, a guess.
+  // biome-ignore lint/plugin/noUrlHookBypass: Tests whether xml:base is absolute as written, before any hook.
   if (!responseUrl && !parseHttpUrl(base)) {
     return
   }
