@@ -899,6 +899,20 @@ describe('defaultParser', () => {
       expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
     })
 
+    it('should join a scheme-less xml:base to the retrieval URL as a path', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'https://example.com/example.org/blog/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
+    })
+
     it('should return undefined for a self href that cannot be resolved against xml:base', async () => {
       const value = `
         <?xml version="1.0"?>
