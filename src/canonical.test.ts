@@ -566,6 +566,32 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should repair a Link header self URL that equals the joined self URL of the feed', async () => {
+        const value = 'https://example.com/rss'
+        const expected = 'https://example.com/a&b/blog/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/rss': {
+              body,
+              url: 'https://example.com/a&amp;b/',
+              headers: new Headers({
+                link: '<https://example.com/a&amp;b/blog/feed.xml>; rel="self"',
+              }),
+            },
+            'https://example.com/a&b/blog/feed.xml': { body },
+          }),
+        }
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should fetch a Link header self URL in parsed form when a rewrite throws', async () => {
         const value = 'https://example.com/feed?format=rss'
         const expected = 'https://example.com/rss.xml'

@@ -401,12 +401,13 @@ const resolveCanonical = async (
     return
   }
 
-  for (const declaredSelfUrl of [linkHeaderSelfUrl, feedSelfUrl]) {
-    // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
-    const resolvedSelfUrl = joinedUrls.includes(declaredSelfUrl)
-      ? declaredSelfUrl
-      : hooks.resolveUrl(declaredSelfUrl, initialBaseUrl)
+  const resolvedHeaderSelfUrl = hooks.resolveUrl(linkHeaderSelfUrl, initialBaseUrl)
+  // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
+  const resolvedFeedSelfUrl = joinedUrls.includes(feedSelfUrl)
+    ? feedSelfUrl
+    : hooks.resolveUrl(feedSelfUrl, initialBaseUrl)
 
+  for (const resolvedSelfUrl of [resolvedHeaderSelfUrl, resolvedFeedSelfUrl]) {
     if (!resolvedSelfUrl) {
       continue
     }
