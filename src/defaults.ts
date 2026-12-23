@@ -104,6 +104,7 @@ export const defaultFetch: FetchFn = async (url, options) => {
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
     // A redirect is followed only to another http or https URL, never to data: or file:.
+    // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
     const locationUrl = parseHttpUrl(location, requestUrl)
 
     if (!locationUrl) {

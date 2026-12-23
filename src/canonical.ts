@@ -56,6 +56,7 @@ const permanentRedirectStatuses = [301, 308]
 // createUrlVariants gives a subdomain its www. form only when the URL is spelled with one, and a
 // caller can have the feed stored under that form.
 const addWww = (url: string): string => {
+  // biome-ignore lint/plugin/noUrlHookBypass: Rewrites the host of a url the hooks already resolved.
   const parsed = parseHttpUrl(url)
   const hostname = parsed && getWwwPair(parsed.hostname).at(-1)
 
@@ -224,6 +225,7 @@ const resolveCanonical = async (
       return
     }
 
+    // biome-ignore lint/plugin/noUrlHookBypass: A response or redirect url is read as the server sent it, never repaired.
     return parseHttpUrl(url)?.href
   }
 
@@ -484,6 +486,7 @@ const resolveCanonical = async (
 
   // Whether a URL is http: the final URL a response landed on, or the URL a result is kept under.
   const isServedOverHttp = (url: string): boolean => {
+    // biome-ignore lint/plugin/noUrlHookBypass: Reads the scheme of a response or resolved url, never repaired.
     return parseHttpUrl(url)?.protocol === 'http:'
   }
 
@@ -501,6 +504,7 @@ const resolveCanonical = async (
   // A response URL that is not http(s), such as the blank one of a fetchFn that reports none, is
   // not refused: the URL that was requested stands in for it.
   const isRefusedUrl = (url: string): boolean => {
+    // biome-ignore lint/plugin/noUrlHookBypass: A response url is read as the server sent it, never repaired.
     return isPresent(parseHttpUrl(url)) && !parseHttpHref(url)
   }
 
