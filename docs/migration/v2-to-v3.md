@@ -80,7 +80,7 @@ normalizeUrl('https://www.example.com/feed/?b=2&a=1#top', defaultNormalizeOption
 
 #### Migration Steps
 1. Where you called `normalizeUrl` without options, pass `defaultNormalizeOptions` from `feedcanon/defaults`
-2. Where you passed options, import `normalizeUrl` from trousse and keep the call as it is
+2. Where you passed options, import `normalizeUrl` from trousse. Rename `stripHash` to `stripFragment` and `stripProtocol` to `stripScheme`, since trousse 5 ignores the old names
 
 ### `stripRootSlash` and `normalizeUnicode` Removed from Tiers
 
