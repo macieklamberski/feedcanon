@@ -286,6 +286,7 @@ describe('findCanonical', () => {
         const value = 'https://example.com/feed'
         const expected = [
           'https://example.com/feed/repaired',
+          'https://example.com/blog//feed.xml/repaired',
           'https://example.com/blog/feed.xml/repaired',
         ]
         const body = `
@@ -6323,6 +6324,33 @@ describe('findCanonical', () => {
             }
 
             throw new Error('Repair failed')
+          },
+        }
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should join the self URL to the xml:base repairUrlFn returns', async () => {
+        const value = 'https://example.com/feed'
+        const expected = 'https://example.com/archive/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="/blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+            'https://example.com/archive/feed.xml': { body },
+          }),
+          repairUrlFn: (url) => {
+            if (url === '/blog/') {
+              return '/archive/'
+            }
+
+            return url
           },
         }
 
