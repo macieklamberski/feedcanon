@@ -46,9 +46,10 @@ getSelfUrl: (
 
 The `responseUrl` argument is the URL the feed was fetched from. A relative self URL is resolved against it afterwards, so most parsers can ignore it. The default parser uses it to resolve the self link against the feed's `xml:base` first ([RFC 4287 §2](https://www.rfc-editor.org/rfc/rfc4287#section-2)). Called without it, the default parser applies only an absolute http(s) `xml:base`. Feedsmith keeps only the `xml:base` on the root element, so a base set on the channel or on the link itself is ignored.
 
-The `repairUrlFn` argument is the `repairUrlFn` option of [`findCanonical`](/reference/find-canonical). `getSelfUrl` returns the self URL repaired with it, and `findCanonical` only resolves what it returns, so the URL is repaired once. The default parser repairs `xml:base` and the self link before joining them, since a broken one such as `http//example.com/feed.xml` would otherwise join as a path under its base. A custom parser that returns the link as written gets no repair.
+`findCanonical` repairs and resolves what `getSelfUrl` returns, so a custom parser can return the link as written. The two other arguments matter only to a parser that joins the link to a base of its own, such as `xml:base`:
 
-The `resolveUrlFn` argument is the `resolveUrlFn` option of [`findCanonical`](/reference/find-canonical). The default parser makes both of its joins with it: `xml:base` to the response URL, and the repaired self link to `xml:base`. A custom parser that joins nothing itself can ignore it, since `findCanonical` resolves what it returns with the same function.
+- `repairUrlFn` repairs a URL with the `repairUrlFn` option of [`findCanonical`](/reference/find-canonical).
+- `resolveUrlFn` repairs a URL and joins it to its base with the `resolveUrlFn` option.
 
 A self link in the response's `Link` header takes precedence. This one is tried only when that one fails validation.
 
@@ -82,13 +83,7 @@ const rssParser = new Parser()
 const url = await findCanonical('https://example.com/feed', {
   parser: {
     parse: (body) => rssParser.parseString(body).catch(() => undefined),
-    getSelfUrl: (feed, responseUrl, repairUrlFn) => {
-      if (!feed.feedUrl || !repairUrlFn) {
-        return feed.feedUrl
-      }
-
-      return repairUrlFn(feed.feedUrl, responseUrl)
-    },
+    getSelfUrl: (feed) => feed.feedUrl,
     getSignature: (feed) => {
       return JSON.stringify({
         title: feed.title,

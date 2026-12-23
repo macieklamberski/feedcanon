@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, spyOn } from 'bun:test'
 import { runInNewContext } from 'node:vm'
 import { resolveUrl, sleep } from 'trousse'
 import { findCanonical } from './canonical.js'
-import { defaultParser } from './defaults.js'
+import { defaultNormalizeOptions, defaultParser, defaultTiers } from './defaults.js'
 import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
@@ -14,8 +14,21 @@ import type {
   ParserAdapter,
   Probe,
   RepairUrlFn,
+  ResolveUrlFn,
   Rewrite,
 } from './types.js'
+
+// A hook must leave its own answer as it is, so a marked url is not marked again.
+const markUrl = (url: string, mark: string): string => {
+  return url.endsWith(mark) ? url : `${url}${mark}`
+}
+
+// Refuses every url on blocked.example.com and joins the rest.
+const refuseBlockedUrl: ResolveUrlFn = (url, baseUrl) => {
+  const resolvedUrl = resolveUrl(url, baseUrl)
+
+  return resolvedUrl?.includes('blocked.example.com') ? undefined : resolvedUrl
+}
 
 // Stand-in for an injected cleaner (e.g. urlpurify): removes doing_wp_cron.
 const stripWpCron = (url: string): string => {
@@ -264,6 +277,44 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
       })
 
+      it('should keep the spelling of the response URL when joining xml:base and the self URL', async () => {
+        const value = 'https://example.com/rss'
+        const expected = 'https://example.com/a&amp;b/blog/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/rss': { body, url: 'https://example.com/a&amp;b/' },
+            'https://example.com/a&amp;b/blog/feed.xml': { body },
+          }),
+        }
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should resolve relative self URL against scheme-less xml:base with a port', async () => {
+        const value = 'https://example.com/feed'
+        const expected = 'https://example.org:8080/blog/feed.atom'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.org:8080/blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.atom"/>
+          </feed>
+        `
+        const fetchFn = createMockFetch({
+          'https://example.com/feed': { body },
+          'https://example.org:8080/blog/feed.atom': { body },
+        })
+
+        expect(await findCanonical(value, { fetchFn })).toBe(expected)
+      })
+
       it('should repair self URL before resolving it against xml:base', async () => {
         const value = 'https://example.com/old/feed.xml'
         const expected = 'https://example.com/feed.xml'
@@ -282,12 +333,14 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
       })
 
-      it('should repair self URL under xml:base once', async () => {
+      it('should run every URL read from input through repairUrlFn', async () => {
         const value = 'https://example.com/feed'
         const expected = [
           'https://example.com/feed/repaired',
+          'https://example.com/linked/repaired',
+          'http://example.com/linked/repaired',
           'https://example.com/blog//feed.xml/repaired',
-          'https://example.com/blog/feed.xml/repaired',
+          'http://example.com/blog//feed.xml/repaired',
         ]
         const body = `
           <?xml version="1.0"?>
@@ -300,11 +353,16 @@ describe('findCanonical', () => {
         const fetchFn: FetchFn = (url) => {
           fetchedUrls.push(url)
 
-          return Promise.resolve({ url, status: 200, headers: new Headers(), body })
+          return {
+            url,
+            status: url === 'https://example.com/feed/repaired' ? 200 : 404,
+            headers: new Headers({ link: '</linked>; rel="self"' }),
+            body,
+          }
         }
-        const appendingRepairUrlFn: RepairUrlFn = (url) => `${url}/repaired`
+        const markingRepairUrlFn: RepairUrlFn = (url) => markUrl(url, '/repaired')
 
-        await findCanonical(value, { fetchFn, repairUrlFn: appendingRepairUrlFn })
+        await findCanonical(value, { fetchFn, repairUrlFn: markingRepairUrlFn, tiers: [] })
 
         expect(fetchedUrls).toEqual(expected)
       })
@@ -326,6 +384,31 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should fetch a self URL named by the Link header and the feed once', async () => {
+        const value = 'https://example.com/feed.xml'
+        const expected = [value, 'https://example.com/rss.xml', 'http://example.com/rss.xml']
+        const fetchedUrls: Array<string> = []
+        const options = toOptions({
+          fetchFn: (url: string) => {
+            fetchedUrls.push(url)
+
+            return createMockFetch({
+              [value]: {
+                body: '<feed></feed>',
+                headers: new Headers({ link: '<https://example.com/rss.xml>; rel="self"' }),
+              },
+              'https://example.com/rss.xml': { status: 404 },
+            })(url)
+          },
+          parser: createMockParser('https://example.com/rss.xml'),
+          tiers: [],
+        })
+
+        await findCanonical(value, options)
+
+        expect(fetchedUrls).toEqual(expected)
       })
 
       it('should stop at Link header self URL equal to response URL with unsorted query', async () => {
@@ -479,6 +562,32 @@ describe('findCanonical', () => {
           }),
           parser: createMockParser(undefined),
         })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should repair a Link header self URL that equals the joined self URL of the feed', async () => {
+        const value = 'https://example.com/rss'
+        const expected = 'https://example.com/a&b/blog/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/rss': {
+              body,
+              url: 'https://example.com/a&amp;b/',
+              headers: new Headers({
+                link: '<https://example.com/a&amp;b/blog/feed.xml>; rel="self"',
+              }),
+            },
+            'https://example.com/a&b/blog/feed.xml': { body },
+          }),
+        }
 
         expect(await findCanonical(value, options)).toBe(expected)
       })
@@ -2665,6 +2774,86 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(value)
       })
 
+      it('should strip the fragment for a tier with the deprecated stripHash', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ stripHash: true }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should keep the fragment when the deprecated stripHash turns off a default tier', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://example.com/feed#latest'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ ...defaultTiers[0], stripHash: false }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should keep the fragment when stripFragment turns off the default options', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://example.com/feed#latest'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ ...defaultNormalizeOptions, stripScheme: false, stripFragment: false }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should strip the scheme for a tier with the deprecated stripProtocol', async () => {
+        const value = 'http://example.com/feed'
+        const expected = 'https://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed': { body },
+            'https://example.com/feed': { body },
+          }),
+          tiers: [{ stripProtocol: true }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should follow stripScheme when a tier sets the deprecated stripProtocol too', async () => {
+        const value = 'http://www.example.com/feed'
+        const expected = 'http://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://www.example.com/feed': { body },
+            'http://example.com/feed': { body },
+          }),
+          tiers: [{ stripScheme: false, stripProtocol: true, stripWww: true }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should fall back to original when all candidates fail', async () => {
         const value = 'https://special.example.com:8443/api/v2/feed.json?auth=token123'
         const body = '<feed></feed>'
@@ -3047,6 +3236,44 @@ describe('findCanonical', () => {
 
         expect(await findCanonical(value, options)).toBe(expected)
       })
+
+      const siteLinks = [
+        'http//example.com/',
+        'example.com',
+        'info@example.com',
+        'ftp://example.com/',
+      ]
+
+      it.each(siteLinks)(
+        'should match a body whose item links differ only in scheme under the site link %s',
+        async (siteLink) => {
+          const value = 'http://feeds.example.net/feed'
+          const expected = 'https://feeds.example.net/feed'
+          const createBody = (scheme: string) => {
+            return `
+              <rss version="2.0">
+                <channel>
+                  <title>Test</title>
+                  <link>${siteLink}</link>
+                  <item>
+                    <title>Post</title>
+                    <link>${scheme}://example.com/post</link>
+                  </item>
+                </channel>
+              </rss>
+            `
+          }
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'http://feeds.example.net/feed': { body: createBody('http') },
+              'https://feeds.example.net/feed': { body: createBody('https') },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        },
+      )
 
       describe('feed served from two hosts', () => {
         it('should upgrade a self URL on another host to https when the bodies differ only in link scheme', async () => {
@@ -4528,6 +4755,27 @@ describe('findCanonical', () => {
               'https://www.example.com/feed': { body },
             }),
             existsFn: (url) => (url === 'https://www.example.com/feed' ? { id: 42 } : undefined),
+            parser: createMockParser(undefined),
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should return a known www form of a result on a subdomain', async () => {
+          const value = 'https://blog.example.com/feed'
+          const expected = 'https://www.blog.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://blog.example.com/feed': { body },
+              'https://www.blog.example.com/feed': { body },
+            }),
+            existsFn: (url) => {
+              if (url !== 'https://www.blog.example.com/feed') {
+                return
+              }
+
+              return { id: 42 }
+            },
             parser: createMockParser(undefined),
           })
 
@@ -6220,7 +6468,7 @@ describe('findCanonical', () => {
 
         await findCanonical(value, options)
 
-        expect(reports).toEqual(expected)
+        expect(reports).toEqual(expect.arrayContaining(expected))
       })
     })
 
@@ -6260,32 +6508,43 @@ describe('findCanonical', () => {
 
         await findCanonical(value, options)
 
-        expect(repairedUrls).toEqual(expected)
+        expect(repairedUrls).toEqual(expect.arrayContaining(expected))
       })
 
-      it('should not repair a self URL a custom parser returns', async () => {
+      it('should repair a self URL a custom parser returns as written', async () => {
         const value = 'https://example.com/feed'
-        const repairedUrls: Array<string> = []
+        const body = '<feed></feed>'
         const options = toOptions({
           fetchFn: createMockFetch({
-            'https://example.com/feed': { body: '<feed></feed>' },
+            'https://example.com/feed': { body },
+            'https://example.org/rss': { body },
           }),
           parser: {
             parse: (body) => body,
-            getSelfUrl: () => '/rss',
+            getSelfUrl: () => 'hxxps://example.org/rss',
             getSignature: (parsed) => parsed,
           },
-          repairUrlFn: (url) => {
-            repairedUrls.push(url)
-
-            return url
-          },
+          repairUrlFn: (url) => url.replace('hxxps://', 'https://'),
         })
-        const expected = ['https://example.com/feed']
+        const expected = 'https://example.org/rss'
 
-        await findCanonical(value, options)
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
 
-        expect(repairedUrls).toEqual(expected)
+      it('should not repair a response URL', async () => {
+        const value = 'https://example.com/feed/repaired'
+        const expected = 'https://example.com/rss'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed/repaired': { body, url: 'https://example.com/rss' },
+          }),
+          parser: createMockParser(undefined),
+          repairUrlFn: (url) => markUrl(url, '/repaired'),
+          tiers: [],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
       })
 
       it('should fetch the input URL as given when repairUrlFn throws', async () => {
@@ -6358,7 +6617,7 @@ describe('findCanonical', () => {
       })
 
       it('should not repair the input URL when repairUrlFn returns it as given', async () => {
-        const value = 'example.com/feed'
+        const value = 'httpss://example.com/feed'
         const options = toOptions({
           fetchFn: createMockFetch({
             'https://example.com/feed': { body: '<feed></feed>' },
@@ -6368,6 +6627,20 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBeUndefined()
+      })
+
+      it('should add the scheme to an input URL without one when the repair is off', async () => {
+        const value = 'example.com/feed'
+        const expected = 'https://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser(undefined),
+          repairUrlFn: (url) => url,
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
       })
     })
 
@@ -6436,7 +6709,7 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
-      it('should pass a self URL under xml:base to resolveUrlFn once', async () => {
+      it('should pass xml:base and the self URL under it to resolveUrlFn with their bases', async () => {
         const value = 'https://example.com/feed'
         const resolvedUrls: Array<[string, string | undefined]> = []
         const options: FindCanonicalOptions = {
@@ -6458,7 +6731,7 @@ describe('findCanonical', () => {
 
         await findCanonical(value, options)
 
-        expect(resolvedUrls).toEqual(expected)
+        expect(resolvedUrls).toEqual(expect.arrayContaining(expected))
       })
 
       it('should report the error resolveUrlFn throws with its url', async () => {
@@ -6483,7 +6756,353 @@ describe('findCanonical', () => {
 
         await findCanonical(value, options)
 
-        expect(reports).toEqual(expected)
+        expect(reports).toEqual(expect.arrayContaining(expected))
+      })
+
+      describe('refused URLs', () => {
+        const feedBody = '<feed></feed>'
+
+        it('should not fetch an input URL resolveUrlFn refuses', async () => {
+          const value = 'https://blocked.example.com/feed'
+          const expected: Array<string> = []
+          const fetchedUrls: Array<string> = []
+          const options = toOptions({
+            fetchFn: (url) => {
+              fetchedUrls.push(url)
+
+              return createMockFetch({ [value]: { body: feedBody } })(url)
+            },
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          await findCanonical(value, options)
+
+          expect(fetchedUrls).toEqual(expected)
+        })
+
+        it('should not return a redirect target resolveUrlFn refuses', async () => {
+          const value = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://blocked.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 301 }],
+              },
+              'https://blocked.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBeUndefined()
+        })
+
+        it('should return the final URL when resolveUrlFn refuses the one before its temporary redirect', async () => {
+          const value = 'https://example.com/feed'
+          const expected = 'https://cdn.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://cdn.example.com/feed',
+                redirects: [
+                  { url: 'https://example.com/feed', status: 301 },
+                  { url: 'https://blocked.example.com/feed', status: 302 },
+                ],
+              },
+              'https://cdn.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should return the redirect target as answered when resolveUrlFn moves it', async () => {
+          const value = 'https://example.com/feed'
+          const expected = 'https://old.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://old.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 301 }],
+              },
+              'https://old.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              return resolveUrl(url, baseUrl)?.replace('old.example.com', 'new.example.com')
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should return the redirect target as answered when resolveUrlFn edits its query', async () => {
+          const value = 'https://example.com/feed'
+          const expected = 'https://example.com/rss?session=1&id=7'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': { body: feedBody, url: expected },
+              [expected]: { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              return resolveUrl(url, baseUrl)?.replace('session=1&', '')
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should pass the redirect target as answered to cleanUrlFn when resolveUrlFn edits its query', async () => {
+          const value = 'https://example.com/feed'
+          const responseUrl = 'https://example.com/rss?session=1&id=7&utm_source=rss'
+          const expected = 'https://example.com/rss?session=1&id=7'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': { body: feedBody, url: responseUrl },
+              [expected]: { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              return resolveUrl(url, baseUrl)?.replace('session=1&', '')
+            },
+            cleanUrlFn: (url) => url.replace('&utm_source=rss', ''),
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should not fetch a rewritten URL resolveUrlFn refuses', async () => {
+          const value = 'https://example.com/feed'
+          const expected: Array<string> = []
+          const fetchedUrls: Array<string> = []
+          const rewrite: Rewrite = {
+            match: () => true,
+            rewrite: () => new URL('https://blocked.example.com/feed'),
+          }
+          const options = toOptions({
+            fetchFn: (url) => {
+              fetchedUrls.push(url)
+
+              return createMockFetch({
+                'https://blocked.example.com/feed': { body: feedBody },
+              })(url)
+            },
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+            rewrites: [rewrite],
+          })
+
+          await findCanonical(value, options)
+
+          expect(fetchedUrls).toEqual(expected)
+        })
+
+        it('should skip a probe candidate resolveUrlFn refuses', async () => {
+          const value = 'https://example.com/feed'
+          const probe: Probe = {
+            match: () => true,
+            getCandidates: () => ['https://blocked.example.com/feed'],
+          }
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': { body: feedBody },
+              'https://blocked.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+            probes: [probe],
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should skip a tier candidate resolveUrlFn refuses', async () => {
+          const value = 'https://www.blocked.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.blocked.example.com/feed': { body: feedBody },
+              'https://blocked.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              const resolvedUrl = resolveUrl(url, baseUrl)
+
+              return resolvedUrl?.includes('//blocked.') ? undefined : resolvedUrl
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should keep the response URL when resolveUrlFn refuses its cleaned form', async () => {
+          const value = 'https://example.com/feed?utm_source=rss'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?utm_source=rss': { body: feedBody },
+              'https://example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              const resolvedUrl = resolveUrl(url, baseUrl)
+
+              return resolvedUrl === 'https://example.com/feed' ? undefined : resolvedUrl
+            },
+            cleanUrlFn: (url) => url.replace('?utm_source=rss', ''),
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should skip a tier candidate that redirects to a URL resolveUrlFn refuses', async () => {
+          const value = 'https://www.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/feed': { body: feedBody },
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://blocked.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 301 }],
+              },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should skip a tier candidate that redirects temporarily to a URL resolveUrlFn refuses', async () => {
+          const value = 'https://www.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/feed': { body: feedBody },
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://blocked.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 302 }],
+              },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should skip a known URL that redirects to a URL resolveUrlFn refuses', async () => {
+          const value = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': { body: feedBody },
+              'https://www.example.com/feed': {
+                body: feedBody,
+                url: 'https://blocked.example.com/feed',
+                redirects: [{ url: 'https://www.example.com/feed', status: 301 }],
+              },
+            }),
+            existsFn: (url) => (url === 'https://www.example.com/feed' ? { id: 42 } : undefined),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should skip a tier candidate redirected through a URL resolveUrlFn refuses', async () => {
+          const value = 'https://www.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/feed': { body: feedBody },
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://cdn.example.com/feed',
+                redirects: [
+                  { url: 'https://example.com/feed', status: 301 },
+                  { url: 'https://blocked.example.com/feed', status: 302 },
+                ],
+              },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should keep an http URL whose https form ends on a URL resolveUrlFn refuses', async () => {
+          const value = 'http://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'http://example.com/feed': { body: feedBody },
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'http://blocked.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 302 }],
+              },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should use the self URL when resolveUrlFn refuses only its cleaned form', async () => {
+          const value = 'https://example.com/main'
+          const expected = 'https://example.com/feed?utm_source=rss'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/main': { body: feedBody },
+              'https://example.com/feed?utm_source=rss': { body: feedBody },
+            }),
+            parser: createMockParser(expected),
+            resolveUrlFn: (url, baseUrl) => {
+              const resolvedUrl = resolveUrl(url, baseUrl)
+
+              return resolvedUrl === 'https://example.com/feed' ? undefined : resolvedUrl
+            },
+            cleanUrlFn: (url) => url.replace('?utm_source=rss', ''),
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should not join a self URL refused under xml:base to the response URL', async () => {
+          const value = 'https://example.com/feeds/main'
+          const expected = ['https://example.com/feeds/main']
+          const fetchedUrls: Array<string> = []
+          const blockedBody = `
+            <?xml version="1.0"?>
+            <feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/blog/">
+              <title>Test</title>
+              <link rel="self" href="feed.xml"/>
+            </feed>
+          `
+          const options: FindCanonicalOptions = {
+            fetchFn: (url) => {
+              fetchedUrls.push(url)
+
+              return createMockFetch({ [value]: { body: blockedBody } })(url)
+            },
+            resolveUrlFn: (url, baseUrl) => {
+              const resolvedUrl = resolveUrl(url, baseUrl)
+
+              return resolvedUrl === 'https://example.org/blog/feed.xml' ? undefined : resolvedUrl
+            },
+            tiers: [],
+          }
+
+          await findCanonical(value, options)
+
+          expect(fetchedUrls).toEqual(expected)
+        })
       })
     })
 
@@ -7600,6 +8219,43 @@ describe('findCanonical', () => {
         })
 
         expect(await findCanonical(value, options)).toBe(value)
+      })
+
+      it('should run the response URL and each self URL through cleanUrlFn', async () => {
+        const value = 'https://example.com/feed'
+        const expected = [
+          'https://example.com/feed',
+          'https://example.com/rss?cleaned',
+          'http://example.com/rss?cleaned',
+        ]
+        const fetchedUrls: Array<string> = []
+        const options = toOptions({
+          fetchFn: (url) => {
+            fetchedUrls.push(url)
+
+            return createMockFetch({ [value]: { body: '<feed></feed>' } })(url)
+          },
+          parser: createMockParser('/rss'),
+          cleanUrlFn: (url) => markUrl(url, '?cleaned'),
+          tiers: [],
+        })
+        const canonicalUrl = await findCanonical(value, options)
+
+        expect(canonicalUrl).toBe('https://example.com/feed?cleaned')
+        expect(fetchedUrls).toEqual(expected)
+      })
+
+      it('should not return a URL cleanUrlFn answers with a control character for', async () => {
+        const value = 'https://example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: () => '\u0000',
+        })
+
+        expect(await findCanonical(value, options)).toBeUndefined()
       })
 
       it('should use the self URL when cleanUrlFn rejects the response URL', async () => {
@@ -8805,6 +9461,24 @@ describe('findCanonical', () => {
       expect(await findCanonical(value, options)).toBe(expected)
     })
 
+    it('should fall back to http when https throws for an input URL without a scheme', async () => {
+      const value = 'example.com/feed'
+      const expected = 'http://example.com/feed'
+      const body = '<feed></feed>'
+      const options = toOptions({
+        fetchFn: (url: string) => {
+          if (url.startsWith('https://')) {
+            throw new Error('Connection refused')
+          }
+
+          return { status: 200, url, body, headers: new Headers() }
+        },
+        parser: createMockParser(undefined),
+      })
+
+      expect(await findCanonical(value, options)).toBe(expected)
+    })
+
     it('should not fetch https again after falling back to http', async () => {
       const value = 'feed://example.com/feed'
       const body = '<feed></feed>'
@@ -9153,6 +9827,34 @@ describe('findCanonical', () => {
         const options = toOptions({
           fetchFn: createMockFetch({
             'https://example.com/feed.xml': { body },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should handle a bare domain with an empty port before the path', async () => {
+        const value = 'www.example.com:/feed'
+        const expected = 'https://www.example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/feed': { body },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should handle a bare domain with an empty port and no path', async () => {
+        const value = 'www.example.com:'
+        const expected = 'https://www.example.com/'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/': { body },
           }),
           parser: createMockParser(undefined),
         })

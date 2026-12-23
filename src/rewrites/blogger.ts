@@ -8,7 +8,7 @@ const cleanUrl = (url: URL): URL => {
   const normalized = normalizeUrl(url.href, {
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     normalizeEncoding: true,
     normalizeUnicode: true,
     stripEmptyQuery: true,

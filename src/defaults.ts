@@ -1,5 +1,6 @@
 import { parseFeed } from 'feedsmith'
 import {
+  composeUrlHooks,
   createAcceptHeader,
   feedMimeTypes,
   genericFeedMimeTypes,
@@ -7,10 +8,6 @@ import {
   isRelation,
   type NormalizeOptions,
   parseHttpUrl,
-  type RepairUrlFn,
-  type ResolveUrlFn,
-  repairUrl,
-  resolveUrl,
   t,
 } from 'trousse'
 import locales from './locales.json' with { type: 'json' }
@@ -24,7 +21,7 @@ export const defaultNormalizeOptions: NormalizeOptions = {
   stripTrailingSlash: true,
   stripRootSlash: true,
   collapseSlashes: true,
-  stripHash: true,
+  stripFragment: true,
   sortQueryParams: true,
   stripQuery: false,
   stripEmptyQuery: true,
@@ -142,68 +139,30 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
   }
 }
 
-// A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
-// §2, RFC 3986 §5.1). Without it, only an absolute http(s) xml:base applies. Feedsmith keeps only
-// the root element's xml:base, which is repaired before the join like the self href.
-const getXmlBaseUrl = (
-  base: string | undefined,
-  responseUrl: string | undefined,
-  repairUrlFn: RepairUrlFn,
-  resolveUrlFn: ResolveUrlFn,
-): string | undefined => {
-  if (!base) {
-    return
-  }
-
-  // With no response URL, the repair would add a scheme to `example.com/blog/`, a guess.
-  // biome-ignore lint/plugin/noUrlHookBypass: Tests whether xml:base is absolute as written, before any hook.
-  if (!responseUrl && !parseHttpUrl(base)) {
-    return
-  }
-
-  return resolveUrlFn(repairUrlFn(base, responseUrl), responseUrl) ?? responseUrl
-}
-
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
   parse: (body) => {
     try {
       return parseFeed(body)
     } catch {}
   },
-  getSelfUrl: (parsed, responseUrl, repairUrlFn = repairUrl, resolveUrlFn = resolveUrl) => {
+  getSelfUrl: (parsed, responseUrl, repairUrlFn, resolveUrlFn) => {
+    const hooks = composeUrlHooks({ repairUrlFn, resolveUrlFn })
+
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
-      const feedUrl = parsed.feed.feed_url
-
-      if (!feedUrl || !responseUrl) {
-        return feedUrl
-      }
-
-      return repairUrlFn(feedUrl, responseUrl)
+      return hooks.repairUrl(parsed.feed.feed_url, responseUrl)
     }
 
+    // A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
+    // §2, RFC 3986 §5.1). Feedsmith keeps only the root element's xml:base.
     const href = retrieveSelfLink(parsed)?.href
-
-    if (!href) {
-      return
-    }
-
-    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl, repairUrlFn, resolveUrlFn)
+    const xmlBaseUrl = hooks.resolveUrl(parsed.feed.xml?.base, responseUrl)
 
     if (!xmlBaseUrl) {
-      // With no base, the repair would read a relative href such as `feed.atom` as a host.
-      if (!responseUrl) {
-        return href
-      }
-
-      return repairUrlFn(href, responseUrl)
+      return hooks.repairUrl(href, responseUrl)
     }
 
-    // A broken href such as `http//example.com/feed.xml` joins as a path under the base, so it is
-    // repaired first. One the join refuses stays as the repair left it.
-    const repaired = repairUrlFn(href, xmlBaseUrl)
-
-    return resolveUrlFn(repaired, xmlBaseUrl) ?? repaired
+    return hooks.resolveUrl(href, xmlBaseUrl)
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in
@@ -255,9 +214,12 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
     }
 
     const urls = [responseUrl, ...comparedUrls]
+    // Feeds write the site link without a scheme too, which a join would read as a path. A refused
+    // link, such as a mail address, still names the host the item links are on.
+    const siteUrl = composeUrlHooks().resolveTypedUrl(contentUrl) ?? contentUrl
 
-    if (contentUrl) {
-      urls.push(contentUrl)
+    if (siteUrl) {
+      urls.push(siteUrl)
     }
 
     // With compared URLs the hosts are kept and only the URL form is neutralized, so a link to
@@ -276,7 +238,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: false,
     stripQuery: true,
     stripEmptyQuery: true,
@@ -290,7 +252,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,
@@ -304,7 +266,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,
@@ -318,7 +280,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: false,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,

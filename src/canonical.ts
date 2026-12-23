@@ -5,6 +5,7 @@ import {
   composeUrlHooks,
   createUrlSpellings,
   createUrlVariants,
+  getWwwPair,
   isFiniteNumber,
   isFunction,
   isNullish,
@@ -12,13 +13,8 @@ import {
   normalizeUrl,
   parseHttpUrl,
   parseUrl,
-  type RawUrl,
-  type ResolveUrlFn,
-  resolveFeedScheme,
   setKey,
-  toRawUrl,
-  trimString,
-  type UrlHookName,
+  type UrlHookThrowFn,
   upgradeScheme,
 } from 'trousse'
 import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
@@ -54,17 +50,23 @@ type CandidateTest = {
 // biome-ignore lint/suspicious/noExplicitAny: Same as the findCanonical implementation.
 type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
   hooks: ComposedUrlHooks
+  cleanServedUrl: ComposedUrlHooks['cleanUrl'] // cleanUrlFn alone, so resolveUrlFn edits nothing
 }
 
 const permanentRedirectStatuses = [301, 308]
 
-// The url hooks findCanonical takes. It passes no match hook.
-type ReportedHook = Extract<UrlHookName, ErrorContext['phase']>
+// createUrlVariants gives a subdomain its www. form only when the URL is spelled with one, and a
+// caller can have the feed stored under that form.
+const addWww = (url: string): string => {
+  // biome-ignore lint/plugin/noUrlHookBypass: Rewrites the host of a url the hooks already resolved.
+  const parsed = parseHttpUrl(url)
+  const hostname = parsed && getWwwPair(parsed.hostname).at(-1)
 
-const reportedHooks: Array<UrlHookName> = ['repairUrlFn', 'resolveUrlFn', 'cleanUrlFn']
+  if (hostname) {
+    parsed.hostname = hostname
+  }
 
-const isReportedHook = (hook: UrlHookName): hook is ReportedHook => {
-  return reportedHooks.includes(hook)
+  return parsed?.href ?? url
 }
 
 // Overload 1: Default DefaultParserResult, parser optional.
@@ -95,16 +97,20 @@ export async function findCanonical(
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
   options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
 ): Promise<string | undefined> {
+  const onThrow: UrlHookThrowFn = (error, { hook, url }) => {
+    // findCanonical passes no match hook, so none can throw.
+    if (hook !== 'matchUrlFn') {
+      callQuietly(options?.onError, error, { phase: hook, url })
+    }
+  }
+
   const hooks = composeUrlHooks({
     repairUrlFn: options?.repairUrlFn,
     resolveUrlFn: options?.resolveUrlFn,
     cleanUrlFn: options?.cleanUrlFn,
-    onThrow: (error, { hook, url }) => {
-      if (isReportedHook(hook)) {
-        callQuietly(options?.onError, error, { phase: hook, url })
-      }
-    },
+    onThrow,
   })
+  const cleaningHooks = composeUrlHooks({ cleanUrlFn: options?.cleanUrlFn, onThrow })
 
   // Set when existsFn or a callback throws, so the catch below reports where the error came from.
   let errorContext: ErrorContext | undefined
@@ -131,6 +137,7 @@ export async function findCanonical(
     const result = await resolveCanonical(inputUrl, {
       ...options,
       hooks,
+      cleanServedUrl: cleaningHooks.unrepaired.cleanUrl,
       existsFn: options?.existsFn ? guardedExistsFn : undefined,
       onFetch: (data) => {
         runCallback('onFetch', data.url, () => options?.onFetch?.(data))
@@ -166,6 +173,7 @@ const resolveCanonical = async (
     parser = defaultParser,
     fetchFn = defaultFetch,
     hooks,
+    cleanServedUrl,
     existsFn,
     tiers = defaultTiers,
     rewrites = [],
@@ -185,10 +193,15 @@ const resolveCanonical = async (
 
   const rejections: Record<string, boolean> = {}
 
-  const cleanUrl = (url: string): string => {
-    const cleanedUrl = hooks.cleanUrl(url)
+  const cleanUrl = (url: string): string | undefined => {
+    const cleanedUrl = parseHttpHref(url) && cleanServedUrl(url)
 
-    setKey(rejections, url, !trimString(cleanedUrl))
+    setKey(rejections, url, !cleanedUrl)
+
+    // A cleaned url resolveUrlFn refuses is not used, and the url it was cleaned from is kept.
+    if (!cleanedUrl || !parseHttpHref(cleanedUrl)) {
+      return
+    }
 
     return cleanedUrl
   }
@@ -197,10 +210,6 @@ const resolveCanonical = async (
   // A tier candidate is asked about only once it served the feed or existsFn knows it, since most
   // candidates do neither.
   const isRejected = (url: string): boolean => {
-    if (!trimString(url)) {
-      return true
-    }
-
     if (!Object.hasOwn(rejections, url)) {
       cleanUrl(url)
     }
@@ -215,69 +224,46 @@ const resolveCanonical = async (
     maxHops = maxHopsOption
   }
 
-  // A response or redirect URL is already final, and repairUrlFn would decode character
-  // references in it, turning `/a&amp;b` into a URL that was never fetched. The Link header self
-  // URL is the exception: a server copies it from the feed's markup, so it is repaired like one.
+  // The href of a URL no repair may touch: a response or redirect URL, or one made from it. None
+  // for a URL resolveUrlFn refuses. The href never comes from the answer of resolveUrlFn, which can
+  // name another host, a URL nobody fetched.
   const parseHttpHref = (url: string): string | undefined => {
+    if (!hooks.unrepaired.resolveUrl(url)) {
+      return
+    }
+
     // biome-ignore lint/plugin/noUrlHookBypass: A response or redirect url is read as the server sent it, never repaired.
     return parseHttpUrl(url)?.href
   }
 
-  // For the input URL and the Link header self URL. repairUrlFn runs before the resolve, which
-  // refuses a scheme typo such as `httpss://`. A response or redirect URL is not repaired: it goes
-  // through parseHttpHref.
-  const resolveAndApplyRewrites = (url: RawUrl, baseUrl?: string): string | undefined => {
-    const resolved = hooks.repairAndResolveUrl(url, baseUrl)
-
-    if (!resolved) {
-      return
-    }
-
-    return rewriteUrl(resolved)
-  }
-
-  // The answer of the last join the parser's getSelfUrl made, such as the self link to xml:base.
-  let parserJoinedUrl: string | undefined
-
-  const resolveParserUrl: ResolveUrlFn = (url, baseUrl) => {
-    parserJoinedUrl = hooks.resolveUrl(url, baseUrl)
-
-    return parserJoinedUrl
-  }
-
-  // For the feed's self link, which the parser's getSelfUrl already repaired. A self link it
-  // already joined is not joined again, so resolveUrlFn sees each url once.
-  const resolveRepairedAndApplyRewrites = (url: string, baseUrl?: string): string | undefined => {
-    const resolved = url === parserJoinedUrl ? url : hooks.resolveUrl(url, baseUrl)
-
-    if (!resolved) {
-      return
-    }
-
-    return rewriteUrl(resolved)
-  }
-
   // Phase 1: Initial fetch.
-  let initialRequestUrl = resolveAndApplyRewrites(toRawUrl(inputUrl))
+  const initialRequestUrls: Array<string> = []
+
+  // `example.com/feed` and feed:// name no transport, so an http-only host, which fails over https,
+  // is tried over http too. Any other URL gives the same one twice.
+  // See: https://www.iana.org/assignments/uri-schemes/prov/feed (draft-obasanjo-feed-uri-scheme).
+  const typedUrls = new Set([
+    hooks.resolveTypedUrl(inputUrl),
+    hooks.resolveTypedUrl(inputUrl, 'http'),
+  ])
+
+  for (const typedUrl of typedUrls) {
+    if (!typedUrl) {
+      continue
+    }
+
+    const requestUrl = rewriteUrl(typedUrl)
+
+    // A rewrite that writes one scheme maps both forms to one URL.
+    if (!initialRequestUrls.includes(requestUrl)) {
+      initialRequestUrls.push(requestUrl)
+    }
+  }
+
+  let initialRequestUrl = initialRequestUrls[0]
 
   if (!initialRequestUrl) {
     return
-  }
-
-  // A pseudo-scheme such as feed:// names no transport. An http-only host fails over https with a
-  // thrown TLS or connection error, or a non-2xx from another virtual host.
-  // See: https://www.iana.org/assignments/uri-schemes/prov/feed (draft-obasanjo-feed-uri-scheme).
-  const initialRequestUrls = [initialRequestUrl]
-  const trimmedInputUrl = inputUrl.trim()
-  const httpInputUrl = resolveFeedScheme(trimmedInputUrl, 'http')
-
-  if (httpInputUrl !== resolveFeedScheme(trimmedInputUrl)) {
-    const httpRequestUrl = resolveAndApplyRewrites(toRawUrl(httpInputUrl))
-
-    // A rewrite that writes one scheme maps both forms to one URL.
-    if (httpRequestUrl && httpRequestUrl !== initialRequestUrl) {
-      initialRequestUrls.push(httpRequestUrl)
-    }
   }
 
   // Redirects in every response the call has received.
@@ -395,38 +381,39 @@ const resolveCanonical = async (
 
   // A self link in the Link header takes precedence over one in the feed body.
   // See: https://www.w3.org/TR/websub/#discovery.
-  const linkHeaderSelfUrl = toRawUrl(getLinkHeaderSelfUrl(linkHeader))
+  const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
+  const joinedUrls: Array<string | undefined> = []
+
+  const joinUrl: typeof hooks.resolveUrl = (url, baseUrl) => {
+    const joinedUrl = hooks.resolveUrl(url, baseUrl)
+
+    joinedUrls.push(joinedUrl)
+
+    return joinedUrl
+  }
 
   try {
-    feedSelfUrl = parser.getSelfUrl(
-      initialResponseFeed,
-      initialBaseUrl,
-      hooks.repairUrl,
-      resolveParserUrl,
-    )
+    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl, joinUrl)
   } catch (error) {
     callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
   }
 
-  const declaredSelfUrls: Array<string | undefined> = []
+  const resolvedHeaderSelfUrl = hooks.resolveUrl(linkHeaderSelfUrl, initialBaseUrl)
+  // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
+  const resolvedFeedSelfUrl = joinedUrls.includes(feedSelfUrl)
+    ? feedSelfUrl
+    : hooks.resolveUrl(feedSelfUrl, initialBaseUrl)
 
-  if (linkHeaderSelfUrl) {
-    declaredSelfUrls.push(resolveAndApplyRewrites(linkHeaderSelfUrl, initialBaseUrl))
-  }
-
-  if (feedSelfUrl) {
-    declaredSelfUrls.push(resolveRepairedAndApplyRewrites(feedSelfUrl, initialBaseUrl))
-  }
-
-  for (const selfRequestUrl of declaredSelfUrls) {
-    if (!selfRequestUrl) {
+  for (const resolvedSelfUrl of [resolvedHeaderSelfUrl, resolvedFeedSelfUrl]) {
+    if (!resolvedSelfUrl) {
       continue
     }
 
-    let cleanedSelfRequestUrl = cleanUrl(selfRequestUrl)
+    const selfRequestUrl = rewriteUrl(resolvedSelfUrl)
+    let cleanedSelfRequestUrl = cleanUrl(selfRequestUrl) ?? selfRequestUrl
 
     if (isRejected(cleanedSelfRequestUrl)) {
       cleanedSelfRequestUrl = selfRequestUrl
@@ -514,7 +501,26 @@ const resolveCanonical = async (
 
   // Whether a URL is http: the final URL a response landed on, or the URL a result is kept under.
   const isServedOverHttp = (url: string): boolean => {
-    return !!parseHttpHref(url)?.startsWith('http://')
+    // biome-ignore lint/plugin/noUrlHookBypass: Reads the scheme of a response or resolved url, never repaired.
+    return parseHttpUrl(url)?.protocol === 'http:'
+  }
+
+  // Its final URL, or the URL before its first temporary redirect, since a client keeps using the
+  // URI it requested through a 302, 303 or 307.
+  // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
+  const getKeptUrl = (response: FetchFnResponse): string => {
+    const temporaryRedirect = response.redirects?.find((redirect) => {
+      return !permanentRedirectStatuses.includes(redirect.status)
+    })
+
+    return temporaryRedirect?.url ?? response.url
+  }
+
+  // A response URL that is not http(s), such as the blank one of a fetchFn that reports none, is
+  // not refused: the URL that was requested stands in for it.
+  const isRefusedUrl = (url: string): boolean => {
+    // biome-ignore lint/plugin/noUrlHookBypass: A response url is read as the server sent it, never repaired.
+    return isPresent(parseHttpUrl(url)) && !parseHttpHref(url)
   }
 
   // The URL a response fetched for requestUrl is kept under. A response that ends at requestUrl,
@@ -530,14 +536,7 @@ const resolveCanonical = async (
       return isRejected(requestUrl) ? undefined : requestUrl
     }
 
-    // Its final URL, or the URL before its first temporary redirect, since a client keeps using
-    // the URI it requested through a 302, 303 or 307.
-    // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
-    const temporaryRedirect = response.redirects?.find((redirect) => {
-      return !permanentRedirectStatuses.includes(redirect.status)
-    })
-
-    const sourceUrl = parseHttpHref(temporaryRedirect?.url ?? response.url)
+    const sourceUrl = parseHttpHref(getKeptUrl(response))
 
     if (!sourceUrl) {
       return
@@ -589,6 +588,10 @@ const resolveCanonical = async (
       return
     }
 
+    if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(response))) {
+      return
+    }
+
     if (!(await compareWithInitialResponse(response.body, response.url))) {
       return
     }
@@ -615,7 +618,7 @@ const resolveCanonical = async (
     url: string,
     verifiedResult?: CanonicalResult,
   ): Promise<CanonicalResult | undefined> => {
-    if (!existsFn || !trimString(url)) {
+    if (!existsFn) {
       return
     }
 
@@ -747,7 +750,7 @@ const resolveCanonical = async (
   const adoptQueryCleanedUrl = (url: string, response: FetchFnResponse): CanonicalResult => {
     const cleanedUrl = cleanUrl(url)
 
-    if (!isSameLocation(url, cleanedUrl) || hasFailed(cleanedUrl)) {
+    if (!cleanedUrl || !isSameLocation(url, cleanedUrl) || hasFailed(cleanedUrl)) {
       return createResult(url, response)
     }
 
@@ -765,7 +768,7 @@ const resolveCanonical = async (
     const cleanedUrl = cleanUrl(responseUrl)
 
     // A cleaned URL that failed earlier in the call is not trusted, even for a query-only edit.
-    if (hasFailed(cleanedUrl)) {
+    if (!cleanedUrl || hasFailed(cleanedUrl)) {
       return createResult(responseUrl, response)
     }
 
@@ -1045,10 +1048,18 @@ const resolveCanonical = async (
 
     const candidateUrls = new Set<string>()
 
-    for (const tier of tiers) {
+    for (const { stripHash, stripProtocol, ...tier } of tiers) {
+      // A tier spread from the default options holds both names, so either one turns it off.
+      const isFragmentKept = stripHash === false || tier.stripFragment === false
+      const normalizeOptions = {
+        ...tier,
+        stripScheme: tier.stripScheme ?? stripProtocol,
+        stripFragment: !isFragmentKept && (stripHash ?? tier.stripFragment),
+      }
+
       for (const url of baseUrls) {
         // A tier can strip the scheme, and the parser accepts only absolute URLs.
-        const candidateUrl = parseHttpHref(addMissingScheme(normalizeUrl(url, tier)))
+        const candidateUrl = parseHttpHref(addMissingScheme(normalizeUrl(url, normalizeOptions)))
 
         if (candidateUrl) {
           candidateUrls.add(rewriteUrl(candidateUrl))
@@ -1079,7 +1090,7 @@ const resolveCanonical = async (
     const leftUrls = [initialRequestUrl, ...startedUrls]
 
     for (const baseUrl of [...candidateUrls, winningUrl, ...leftUrls]) {
-      for (const variantUrl of createUrlVariants(baseUrl)) {
+      for (const variantUrl of createUrlVariants(addWww(baseUrl))) {
         const existingUrl = await findExistingUrl(variantUrl)
 
         if (!existingUrl) {
@@ -1159,6 +1170,10 @@ const resolveCanonical = async (
         // Each form is tested alone, most wanted first: one that serves the feed but ends on
         // http must not end the search.
         for (const url of [cleanUrl(rewrittenFinalUrl), rewrittenFinalUrl, httpsFinalUrl]) {
+          if (!url) {
+            continue
+          }
+
           const httpsFinalResult = await testHttpsUrl(url)
 
           if (httpsFinalResult) {

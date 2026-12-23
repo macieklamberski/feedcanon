@@ -29,17 +29,17 @@ Use this checklist to ensure a complete migration:
 
 - Upgrade to Node.js 22 or later
 - Upgrade feedsmith to 3.1 or later
-- Import `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type from trousse
+- Import `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme`, `resolveUrl`, `upgradeScheme` and the `NormalizeOptions` type from trousse
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
 - Read errors thrown by `cleanUrlFn` or `repairUrlFn` in `onError` (3.0.1). On 3.0.0 they reject, so catch them around `findCanonical`
-- Repair the self URL with the `repairUrlFn` argument in a custom parser's `getSelfUrl` (3.0.1)
+- Return the self URL as written from a custom parser's `getSelfUrl` (3.1.0). On 3.0.1 and 3.0.2, repair it there with the `repairUrlFn` argument
 
 ## Breaking Changes
 
 ### URL Utilities Removed
 
-The deprecated re-exports of trousse functions have been removed from `feedcanon`: `addMissingProtocol`, `fixMalformedProtocol`, `normalizeUrl`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type. Feedcanon 2.x took them from trousse already. Four of them carry the scheme in their trousse name, and the protocol names remain there as deprecated aliases.
+The deprecated re-exports of trousse functions have been removed from `feedcanon`: `addMissingProtocol`, `fixMalformedProtocol`, `normalizeUrl`, `resolveFeedProtocol`, `resolveUrl`, `upgradeProtocol` and the `NormalizeOptions` type. Feedcanon 2.x took them from trousse already. Four of them carry the scheme in their trousse name, and trousse 5 no longer has the protocol names.
 
 #### Before (2.x)
 ```typescript
@@ -53,7 +53,7 @@ import { addMissingScheme, upgradeScheme, type NormalizeOptions } from 'trousse'
 
 #### Migration Steps
 1. Import every removed name from trousse
-2. Optionally rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`: the protocol names still work in trousse as deprecated aliases
+2. Rename `addMissingProtocol`, `fixMalformedProtocol`, `resolveFeedProtocol` and `upgradeProtocol` to `addMissingScheme`, `fixMalformedScheme`, `resolveFeedScheme` and `upgradeScheme`
 3. Read the next section if you used `normalizeUrl`
 4. If you used `resolveUrl`, read the [trousse 4.0.0 release notes](https://github.com/macieklamberski/trousse/releases/tag/v4.0.0): its `resolveUrl` no longer repairs URLs
 
@@ -80,7 +80,7 @@ normalizeUrl('https://www.example.com/feed/?b=2&a=1#top', defaultNormalizeOption
 
 #### Migration Steps
 1. Where you called `normalizeUrl` without options, pass `defaultNormalizeOptions` from `feedcanon/defaults`
-2. Where you passed options, import `normalizeUrl` from trousse and keep the call as it is
+2. Where you passed options, import `normalizeUrl` from trousse. Rename `stripHash` to `stripFragment` and `stripProtocol` to `stripScheme`, since trousse 5 ignores the old names
 
 ### `stripRootSlash` and `normalizeUnicode` Removed from Tiers
 
@@ -145,16 +145,11 @@ const url = await findCanonical('https://example.com/feed', {
 #### Migration Steps
 1. If your `cleanUrlFn` or `repairUrlFn` can throw, read the error in `onError`. A `try`/`catch` around `findCanonical` for it is needed only on 3.0.0
 
-### A Custom Parser's `getSelfUrl` Returns a Repaired URL
+### A Custom Parser's `getSelfUrl` Repaired Its URL in 3.0.1 and 3.0.2
 
-Since 3.0.1, `getSelfUrl` gets the `repairUrlFn` option as its third argument and returns the self URL repaired with it. `findCanonical` then only resolves that URL, so it is repaired once. In 3.0.0, `findCanonical` repaired whatever `getSelfUrl` returned, and the default parser repaired a self link under `xml:base` a second time. The default parser needs no change.
+Since 3.1.0, `findCanonical` repairs and resolves the self URL `getSelfUrl` returns, so a custom parser can return the link as written. In 3.0.1 and 3.0.2, `findCanonical` only resolved that URL, so a custom parser had to repair it with the `repairUrlFn` option, passed as the third argument. A parser that still does needs no change.
 
-#### Before (3.0.0)
-```typescript
-getSelfUrl: (feed) => feed.feedUrl,
-```
-
-#### After (3.0.1)
+#### Before (3.0.1 and 3.0.2)
 ```typescript
 getSelfUrl: (feed, responseUrl, repairUrlFn) => {
   if (!feed.feedUrl || !repairUrlFn) {
@@ -165,5 +160,11 @@ getSelfUrl: (feed, responseUrl, repairUrlFn) => {
 },
 ```
 
+#### After (3.1.0)
+```typescript
+getSelfUrl: (feed) => feed.feedUrl,
+```
+
 #### Migration Steps
-1. In a custom parser, pass the self URL through the `repairUrlFn` argument before returning it
+1. In a custom parser, return the self URL as written
+2. If the parser joins the self URL to a base of its own, such as `xml:base`, join it with the `resolveUrlFn` argument, as described in [Feed Parsing](/guides/customization/feed-parsing#getselfurl)
