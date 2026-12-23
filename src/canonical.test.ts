@@ -2792,6 +2792,22 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should follow stripScheme when a tier sets the deprecated stripProtocol too', async () => {
+        const value = 'http://www.example.com/feed'
+        const expected = 'http://example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://www.example.com/feed': { body },
+            'http://example.com/feed': { body },
+          }),
+          tiers: [{ stripScheme: false, stripProtocol: true, stripWww: true }],
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should fall back to original when all candidates fail', async () => {
         const value = 'https://special.example.com:8443/api/v2/feed.json?auth=token123'
         const body = '<feed></feed>'
@@ -6699,6 +6715,28 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBeUndefined()
         })
 
+        it('should return the final URL when resolveUrlFn refuses the one before its temporary redirect', async () => {
+          const value = 'https://example.com/feed'
+          const expected = 'https://cdn.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://cdn.example.com/feed',
+                redirects: [
+                  { url: 'https://example.com/feed', status: 301 },
+                  { url: 'https://blocked.example.com/feed', status: 302 },
+                ],
+              },
+              'https://cdn.example.com/feed': { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
         it('should return the redirect target as answered when resolveUrlFn moves it', async () => {
           const value = 'https://example.com/feed'
           const expected = 'https://old.example.com/feed'
@@ -6811,6 +6849,24 @@ describe('findCanonical', () => {
                 body: feedBody,
                 url: 'https://blocked.example.com/feed',
                 redirects: [{ url: 'https://example.com/feed', status: 301 }],
+              },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: refuseBlockedUrl,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should skip a tier candidate that redirects temporarily to a URL resolveUrlFn refuses', async () => {
+          const value = 'https://www.example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/feed': { body: feedBody },
+              'https://example.com/feed': {
+                body: feedBody,
+                url: 'https://blocked.example.com/feed',
+                redirects: [{ url: 'https://example.com/feed', status: 302 }],
               },
             }),
             parser: createMockParser(undefined),
