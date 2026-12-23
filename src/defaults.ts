@@ -218,9 +218,11 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
     }
 
     const urls = [responseUrl, ...comparedUrls]
+    // Feeds write the site link without a scheme too, which a join would read as a path.
+    const siteUrl = composeUrlHooks().resolveTypedUrl(contentUrl)
 
-    if (contentUrl) {
-      urls.push(contentUrl)
+    if (siteUrl) {
+      urls.push(siteUrl)
     }
 
     // With compared URLs the hosts are kept and only the URL form is neutralized, so a link to

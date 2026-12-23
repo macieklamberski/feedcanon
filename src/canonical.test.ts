@@ -3237,6 +3237,39 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      const siteLinks = ['http//example.com/', 'example.com']
+
+      it.each(siteLinks)(
+        'should match a body whose item links differ only in scheme under the site link %s',
+        async (siteLink) => {
+          const value = 'http://feeds.example.net/feed'
+          const expected = 'https://feeds.example.net/feed'
+          const createBody = (scheme: string) => {
+            return `
+              <rss version="2.0">
+                <channel>
+                  <title>Test</title>
+                  <link>${siteLink}</link>
+                  <item>
+                    <title>Post</title>
+                    <link>${scheme}://example.com/post</link>
+                  </item>
+                </channel>
+              </rss>
+            `
+          }
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'http://feeds.example.net/feed': { body: createBody('http') },
+              'https://feeds.example.net/feed': { body: createBody('https') },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        },
+      )
+
       describe('feed served from two hosts', () => {
         it('should upgrade a self URL on another host to https when the bodies differ only in link scheme', async () => {
           const value = 'http://blog.example.org/feeds/comments/default'
