@@ -94,7 +94,6 @@ export async function findCanonical(
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
   options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
 ): Promise<string | undefined> {
-  // biome-ignore lint/plugin/noComposeUrlHooks: findCanonical composes the hooks once, from the caller's options.
   const hooks = composeUrlHooks({
     repairUrlFn: options?.repairUrlFn,
     resolveUrlFn: options?.resolveUrlFn,
