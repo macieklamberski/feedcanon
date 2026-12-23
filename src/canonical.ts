@@ -194,8 +194,8 @@ const resolveCanonical = async (
   }
 
   // A URL cleanUrlFn answers blank for is rejected: it counts as one that does not serve the feed.
-  // It is asked only about a URL that served the feed or that existsFn knows, since most of the
-  // URL forms the search makes up do neither.
+  // A tier candidate is asked about only once it served the feed or existsFn knows it, since most
+  // candidates do neither.
   const isRejected = (url: string): boolean => {
     if (!trimString(url)) {
       return true
