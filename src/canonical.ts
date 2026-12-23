@@ -59,13 +59,11 @@ const addWww = (url: string): string => {
   const parsed = parseHttpUrl(url)
   const hostname = parsed && getWwwPair(parsed.hostname).at(-1)
 
-  if (!hostname) {
-    return url
+  if (hostname) {
+    parsed.hostname = hostname
   }
 
-  parsed.hostname = hostname
-
-  return parsed.href
+  return parsed?.href ?? url
 }
 
 // Overload 1: Default DefaultParserResult, parser optional.
@@ -102,11 +100,9 @@ export async function findCanonical(
     cleanUrlFn: options?.cleanUrlFn,
     onThrow: (error, { hook, url }) => {
       // findCanonical passes no match hook, so none can throw.
-      if (hook === 'matchUrlFn') {
-        return
+      if (hook !== 'matchUrlFn') {
+        callQuietly(options?.onError, error, { phase: hook, url })
       }
-
-      callQuietly(options?.onError, error, { phase: hook, url })
     },
   })
 

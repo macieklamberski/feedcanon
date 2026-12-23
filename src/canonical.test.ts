@@ -366,6 +366,31 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should fetch a self URL named by the Link header and the feed once', async () => {
+        const value = 'https://example.com/feed.xml'
+        const expected = [value, 'https://example.com/rss.xml', 'http://example.com/rss.xml']
+        const fetchedUrls: Array<string> = []
+        const options = toOptions({
+          fetchFn: (url: string) => {
+            fetchedUrls.push(url)
+
+            return createMockFetch({
+              [value]: {
+                body: '<feed></feed>',
+                headers: new Headers({ link: '<https://example.com/rss.xml>; rel="self"' }),
+              },
+              'https://example.com/rss.xml': { status: 404 },
+            })(url)
+          },
+          parser: createMockParser('https://example.com/rss.xml'),
+          tiers: [],
+        })
+
+        await findCanonical(value, options)
+
+        expect(fetchedUrls).toEqual(expected)
+      })
+
       it('should stop at Link header self URL equal to response URL with unsorted query', async () => {
         const value = 'https://example.com/feed?b=1&a=2'
         const body = '<feed></feed>'
