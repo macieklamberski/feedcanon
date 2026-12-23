@@ -33,7 +33,7 @@ Use this checklist to ensure a complete migration:
 - Pass `defaultNormalizeOptions` to `normalizeUrl` where you called it without options
 - Remove `stripRootSlash` and `normalizeUnicode` from custom tiers
 - Read errors thrown by `cleanUrlFn` or `repairUrlFn` in `onError` (3.0.1). On 3.0.0 they reject, so catch them around `findCanonical`
-- Repair the self URL with the `repairUrlFn` argument in a custom parser's `getSelfUrl` (3.0.1)
+- Return the self URL as written from a custom parser's `getSelfUrl` (3.1.0). On 3.0.1 and 3.0.2, repair it there with the `repairUrlFn` argument
 
 ## Breaking Changes
 
@@ -145,16 +145,11 @@ const url = await findCanonical('https://example.com/feed', {
 #### Migration Steps
 1. If your `cleanUrlFn` or `repairUrlFn` can throw, read the error in `onError`. A `try`/`catch` around `findCanonical` for it is needed only on 3.0.0
 
-### A Custom Parser's `getSelfUrl` Returns a Repaired URL
+### A Custom Parser's `getSelfUrl` Repaired Its URL in 3.0.1 and 3.0.2
 
-Since 3.0.1, `getSelfUrl` gets the `repairUrlFn` option as its third argument and returns the self URL repaired with it. `findCanonical` then only resolves that URL, so it is repaired once. In 3.0.0, `findCanonical` repaired whatever `getSelfUrl` returned, and the default parser repaired a self link under `xml:base` a second time. The default parser needs no change.
+Since 3.1.0, `findCanonical` repairs and resolves the self URL `getSelfUrl` returns, so a custom parser can return the link as written. It worked that way in 3.0.0 too. In 3.0.1 and 3.0.2, `findCanonical` only resolved that URL, so a custom parser had to repair it with the `repairUrlFn` option, passed as the third argument. A parser that still does needs no change, since `repairUrlFn` must give its own answer back unchanged. Neither does the default parser.
 
-#### Before (3.0.0)
-```typescript
-getSelfUrl: (feed) => feed.feedUrl,
-```
-
-#### After (3.0.1)
+#### Before (3.0.1 and 3.0.2)
 ```typescript
 getSelfUrl: (feed, responseUrl, repairUrlFn) => {
   if (!feed.feedUrl || !repairUrlFn) {
@@ -165,5 +160,11 @@ getSelfUrl: (feed, responseUrl, repairUrlFn) => {
 },
 ```
 
+#### After (3.1.0)
+```typescript
+getSelfUrl: (feed) => feed.feedUrl,
+```
+
 #### Migration Steps
-1. In a custom parser, pass the self URL through the `repairUrlFn` argument before returning it
+1. In a custom parser, return the self URL as written
+2. If the parser joins the self URL to a base of its own, such as `xml:base`, join it with the `resolveUrlFn` argument, as described in [Feed Parsing](/guides/customization/feed-parsing#getselfurl)
