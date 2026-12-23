@@ -7,7 +7,7 @@ import {
   isRelation,
   type NormalizeOptions,
   parseHttpUrl,
-  parseUrl,
+  type RepairUrlFn,
   type ResolveUrlFn,
   repairUrl,
   resolveUrl,
@@ -143,23 +143,24 @@ const retrieveSelfLink = (parsed: DefaultParserResult) => {
 }
 
 // A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
-// §2, RFC 3986 §5.1). Without the response URL, only an absolute xml:base applies. Feedsmith keeps
-// only the root element's xml:base.
+// §2, RFC 3986 §5.1). Without it, only an absolute http(s) xml:base applies. Feedsmith keeps only
+// the root element's xml:base, which is repaired before the join like the self href.
 const getXmlBaseUrl = (
   base: string | undefined,
   responseUrl: string | undefined,
+  repairUrlFn: RepairUrlFn,
   resolveUrlFn: ResolveUrlFn,
 ): string | undefined => {
   if (!base) {
     return
   }
 
-  // biome-ignore lint/plugin/noUrlHookBypass: Tests whether xml:base is absolute as written, before any hook.
-  if (!responseUrl && !parseUrl(base)) {
+  // With no response URL, the repair would add a scheme to `example.com/blog/`, a guess.
+  if (!responseUrl && !parseHttpUrl(base)) {
     return
   }
 
-  return resolveUrlFn(base, responseUrl) ?? responseUrl
+  return resolveUrlFn(repairUrlFn(base, responseUrl), responseUrl) ?? responseUrl
 }
 
 export const defaultParser: ParserAdapter<DefaultParserResult> = {
@@ -186,7 +187,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return
     }
 
-    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl, resolveUrlFn)
+    const xmlBaseUrl = getXmlBaseUrl(parsed.feed.xml?.base, responseUrl, repairUrlFn, resolveUrlFn)
 
     if (!xmlBaseUrl) {
       // With no base, the repair would read a relative href such as `feed.atom` as a host.
