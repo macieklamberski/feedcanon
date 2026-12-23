@@ -103,6 +103,7 @@ export const defaultFetch: FetchFn = async (url, options) => {
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
     // A redirect is followed only to another http or https URL, never to data: or file:.
+    // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
     const locationUrl = parseHttpUrl(location, requestUrl)
 
     if (!locationUrl) {
@@ -155,6 +156,7 @@ const getXmlBaseUrl = (
   }
 
   // With no response URL, the repair would add a scheme to `example.com/blog/`, a guess.
+  // biome-ignore lint/plugin/noUrlHookBypass: Tests whether xml:base is absolute as written, before any hook.
   if (!responseUrl && !parseHttpUrl(base)) {
     return
   }

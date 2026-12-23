@@ -219,6 +219,7 @@ const resolveCanonical = async (
   // references in it, turning `/a&amp;b` into a URL that was never fetched. The Link header self
   // URL is the exception: a server copies it from the feed's markup, so it is repaired like one.
   const parseHttpHref = (url: string): string | undefined => {
+    // biome-ignore lint/plugin/noUrlHookBypass: A response or redirect url is read as the server sent it, never repaired.
     return parseHttpUrl(url)?.href
   }
 
