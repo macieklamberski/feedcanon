@@ -14,10 +14,7 @@ import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
 import { createSignature, neutralizeUrls } from './utils/signatures.js'
 
-export const defaultNormalizeOptions: NormalizeOptions & {
-  /** @deprecated Use `stripFragment` instead. Removed in 4.0.0. */
-  stripHash: boolean
-} = {
+export const defaultNormalizeOptions: NormalizeOptions = {
   stripScheme: true,
   stripAuthentication: false,
   stripWww: true,
@@ -25,7 +22,6 @@ export const defaultNormalizeOptions: NormalizeOptions & {
   stripRootSlash: true,
   collapseSlashes: true,
   stripFragment: true,
-  stripHash: true,
   sortQueryParams: true,
   stripQuery: false,
   stripEmptyQuery: true,
@@ -243,7 +239,6 @@ export const defaultTiers: Array<Tier> = [
     stripTrailingSlash: true,
     collapseSlashes: true,
     stripFragment: true,
-    stripHash: true,
     sortQueryParams: false,
     stripQuery: true,
     stripEmptyQuery: true,
@@ -258,7 +253,6 @@ export const defaultTiers: Array<Tier> = [
     stripTrailingSlash: true,
     collapseSlashes: true,
     stripFragment: true,
-    stripHash: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,
@@ -273,7 +267,6 @@ export const defaultTiers: Array<Tier> = [
     stripTrailingSlash: true,
     collapseSlashes: true,
     stripFragment: true,
-    stripHash: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,
@@ -288,7 +281,6 @@ export const defaultTiers: Array<Tier> = [
     stripTrailingSlash: false,
     collapseSlashes: true,
     stripFragment: true,
-    stripHash: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,

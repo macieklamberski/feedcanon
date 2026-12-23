@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import type { MaybePromise } from 'trousse'
-import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
+import { defaultFetch, defaultParser } from './defaults.js'
 import type { DefaultParserResult, FetchFnResponse } from './types.js'
 
 describe('defaultFetch', () => {
@@ -1624,13 +1624,5 @@ describe('defaultParser', () => {
         expect(signature).toBe(expected)
       })
     })
-  })
-})
-
-describe('defaultTiers', () => {
-  it('should strip the fragment under the name trousse 4 reads in every tier', () => {
-    const expected = [true, true, true, true]
-
-    expect(defaultTiers.map((tier) => tier.stripHash)).toEqual(expected)
   })
 })
