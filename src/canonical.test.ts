@@ -3237,7 +3237,12 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
-      const siteLinks = ['http//example.com/', 'example.com']
+      const siteLinks = [
+        'http//example.com/',
+        'example.com',
+        'info@example.com',
+        'ftp://example.com/',
+      ]
 
       it.each(siteLinks)(
         'should match a body whose item links differ only in scheme under the site link %s',

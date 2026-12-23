@@ -218,8 +218,9 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
     }
 
     const urls = [responseUrl, ...comparedUrls]
-    // Feeds write the site link without a scheme too, which a join would read as a path.
-    const siteUrl = composeUrlHooks().resolveTypedUrl(contentUrl)
+    // Feeds write the site link without a scheme too, which a join would read as a path. A refused
+    // link, such as a mail address, still names the host the item links are on.
+    const siteUrl = composeUrlHooks().resolveTypedUrl(contentUrl) ?? contentUrl
 
     if (siteUrl) {
       urls.push(siteUrl)

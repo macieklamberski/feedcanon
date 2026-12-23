@@ -39,7 +39,7 @@ const decodeEncodedUrls = (text: string): string => {
 }
 
 const neutralizeHost = (url: string): string | undefined => {
-  // biome-ignore lint/plugin/noUrlHookBypass: Reads the host of a response url, the resolved site link or an item url only to compare signatures.
+  // biome-ignore lint/plugin/noUrlHookBypass: Reads the host of a response url, the site link or an item url only to compare signatures.
   const host = parseUrl(addMissingScheme(url))?.host
 
   if (!host) {
