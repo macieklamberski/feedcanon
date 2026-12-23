@@ -14,6 +14,7 @@ import {
   parseHttpUrl,
   parseUrl,
   setKey,
+  type UrlHookThrowFn,
   upgradeScheme,
 } from 'trousse'
 import { defaultFetch, defaultParser, defaultTiers } from './defaults.js'
@@ -49,6 +50,7 @@ type CandidateTest = {
 // biome-ignore lint/suspicious/noExplicitAny: Same as the findCanonical implementation.
 type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
   hooks: ComposedUrlHooks
+  cleanServedUrl: ComposedUrlHooks['cleanUrl'] // cleanUrlFn alone, so resolveUrlFn edits nothing
 }
 
 const permanentRedirectStatuses = [301, 308]
@@ -95,17 +97,20 @@ export async function findCanonical(
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
   options?: FindCanonicalOptions<any, FetchFnResponse, unknown>,
 ): Promise<string | undefined> {
+  const onThrow: UrlHookThrowFn = (error, { hook, url }) => {
+    // findCanonical passes no match hook, so none can throw.
+    if (hook !== 'matchUrlFn') {
+      callQuietly(options?.onError, error, { phase: hook, url })
+    }
+  }
+
   const hooks = composeUrlHooks({
     repairUrlFn: options?.repairUrlFn,
     resolveUrlFn: options?.resolveUrlFn,
     cleanUrlFn: options?.cleanUrlFn,
-    onThrow: (error, { hook, url }) => {
-      // findCanonical passes no match hook, so none can throw.
-      if (hook !== 'matchUrlFn') {
-        callQuietly(options?.onError, error, { phase: hook, url })
-      }
-    },
+    onThrow,
   })
+  const cleaningHooks = composeUrlHooks({ cleanUrlFn: options?.cleanUrlFn, onThrow })
 
   // Set when existsFn or a callback throws, so the catch below reports where the error came from.
   let errorContext: ErrorContext | undefined
@@ -132,6 +137,7 @@ export async function findCanonical(
     const result = await resolveCanonical(inputUrl, {
       ...options,
       hooks,
+      cleanServedUrl: cleaningHooks.unrepaired.cleanUrl,
       existsFn: options?.existsFn ? guardedExistsFn : undefined,
       onFetch: (data) => {
         runCallback('onFetch', data.url, () => options?.onFetch?.(data))
@@ -167,6 +173,7 @@ const resolveCanonical = async (
     parser = defaultParser,
     fetchFn = defaultFetch,
     hooks,
+    cleanServedUrl,
     existsFn,
     tiers = defaultTiers,
     rewrites = [],
@@ -187,7 +194,7 @@ const resolveCanonical = async (
   const rejections: Record<string, boolean> = {}
 
   const cleanUrl = (url: string): string | undefined => {
-    const cleanedUrl = hooks.unrepaired.cleanUrl(url)
+    const cleanedUrl = parseHttpHref(url) && cleanServedUrl(url)
 
     setKey(rejections, url, !cleanedUrl)
 
@@ -376,14 +383,18 @@ const resolveCanonical = async (
   // See: https://www.w3.org/TR/websub/#discovery.
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
+  const joinedUrls: Array<string | undefined> = []
+
+  const joinUrl: typeof hooks.resolveUrl = (url, baseUrl) => {
+    const joinedUrl = hooks.resolveUrl(url, baseUrl)
+
+    joinedUrls.push(joinedUrl)
+
+    return joinedUrl
+  }
 
   try {
-    feedSelfUrl = parser.getSelfUrl(
-      initialResponseFeed,
-      initialBaseUrl,
-      hooks.repairUrl,
-      hooks.resolveUrl,
-    )
+    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl, joinUrl)
   } catch (error) {
     callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
 
@@ -391,7 +402,10 @@ const resolveCanonical = async (
   }
 
   for (const declaredSelfUrl of [linkHeaderSelfUrl, feedSelfUrl]) {
-    const resolvedSelfUrl = hooks.resolveUrl(declaredSelfUrl, initialBaseUrl)
+    // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
+    const resolvedSelfUrl = joinedUrls.includes(declaredSelfUrl)
+      ? declaredSelfUrl
+      : hooks.resolveUrl(declaredSelfUrl, initialBaseUrl)
 
     if (!resolvedSelfUrl) {
       continue

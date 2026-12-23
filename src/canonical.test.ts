@@ -277,6 +277,26 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
       })
 
+      it('should keep the spelling of the response URL when joining xml:base and the self URL', async () => {
+        const value = 'https://example.com/rss'
+        const expected = 'https://example.com/a&amp;b/blog/feed.xml'
+        const body = `
+          <?xml version="1.0"?>
+          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="blog/">
+            <title>Test</title>
+            <link rel="self" href="feed.xml"/>
+          </feed>
+        `
+        const options: FindCanonicalOptions = {
+          fetchFn: createMockFetch({
+            'https://example.com/rss': { body, url: 'https://example.com/a&amp;b/' },
+            'https://example.com/a&amp;b/blog/feed.xml': { body },
+          }),
+        }
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should resolve relative self URL against scheme-less xml:base with a port', async () => {
         const value = 'https://example.com/feed'
         const expected = 'https://example.org:8080/blog/feed.atom'
@@ -6753,6 +6773,42 @@ describe('findCanonical', () => {
             resolveUrlFn: (url, baseUrl) => {
               return resolveUrl(url, baseUrl)?.replace('old.example.com', 'new.example.com')
             },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should return the redirect target as answered when resolveUrlFn edits its query', async () => {
+          const value = 'https://example.com/feed'
+          const expected = 'https://example.com/rss?session=1&id=7'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': { body: feedBody, url: expected },
+              [expected]: { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              return resolveUrl(url, baseUrl)?.replace('session=1&', '')
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should pass the redirect target as answered to cleanUrlFn when resolveUrlFn edits its query', async () => {
+          const value = 'https://example.com/feed'
+          const responseUrl = 'https://example.com/rss?session=1&id=7&utm_source=rss'
+          const expected = 'https://example.com/rss?session=1&id=7'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed': { body: feedBody, url: responseUrl },
+              [expected]: { body: feedBody },
+            }),
+            parser: createMockParser(undefined),
+            resolveUrlFn: (url, baseUrl) => {
+              return resolveUrl(url, baseUrl)?.replace('session=1&', '')
+            },
+            cleanUrlFn: (url) => url.replace('&utm_source=rss', ''),
           })
 
           expect(await findCanonical(value, options)).toBe(expected)
