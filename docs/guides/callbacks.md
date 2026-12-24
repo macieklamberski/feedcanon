@@ -14,7 +14,7 @@ Feedcanon provides callbacks to track progress and hook into the resolution flow
 | `onCanonical` | Once, with the returned URL | `{ url, response, feed }` |
 
 ::: details Errors and async callbacks
-Callbacks are called synchronously and not awaited. If a callback throws, or `existsFn` throws or rejects, `findCanonical` stops and returns `undefined`. A rejection from an async callback is not caught, so handle it inside the callback.
+Callbacks are called synchronously and not awaited. If a callback throws, or `existsFn` throws or rejects, `findCanonical` stops and returns `undefined`. A rejection from an async callback goes to `onError` and does not stop the search, so it can arrive after `findCanonical` has returned.
 :::
 
 ## onFetch
