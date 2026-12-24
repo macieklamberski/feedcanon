@@ -72,14 +72,15 @@ const addWww = (url: string): string => {
 // The query of a URL with its parameters sorted and their encoding normalized, so two spellings of
 // one query compare equal.
 const getComparableQuery = (url: string): string | undefined => {
-  const comparableUrl = normalizeUrl(url, {
-    sortQueryParams: true,
-    stripEmptyQuery: true,
-    normalizeEncoding: true,
-  })
+  const comparableUrl = normalizeUrl(url, { sortQueryParams: true, normalizeEncoding: true })
 
   // biome-ignore lint/plugin/noUrlHookBypass: Reads the query of a url the hooks already resolved.
   return parseUrl(comparableUrl)?.search
+}
+
+// A URL without the parts a server's redirects often change along the way.
+const getComparableUrl = (url: string): string => {
+  return normalizeUrl(url, { stripScheme: true, stripWww: true, stripTrailingSlash: true })
 }
 
 // Overload 1: Default DefaultParserResult, parser optional.
@@ -870,7 +871,36 @@ const resolveCanonical = async (
     })
   }
 
-  let initialResult = await adoptInitialResponse()
+  // A server can add a query itself, such as WooCommerce redirecting /feed/ to /feed/?v=<hash>. When
+  // the URL without the query ends on the URL that served the empty feed, both are one feed, and
+  // the URL without the query is adopted.
+  const adoptUrlWithoutAddedQuery = async (result: CanonicalResult): Promise<CanonicalResult> => {
+    const bareUrl = normalizeUrl(result.url, { stripQuery: true })
+
+    if (!isEmptyFeed || isPresent(result.data) || bareUrl === result.url) {
+      return result
+    }
+
+    const response = comparedResponses.get(bareUrl) ?? (await fetchSuccess(bareUrl))
+
+    if (!response) {
+      return result
+    }
+
+    const endUrl = getComparableUrl(response.url)
+    const isQueryAdded = endUrl.startsWith(`${getComparableUrl(bareUrl)}?`)
+
+    if (!isQueryAdded || endUrl !== getComparableUrl(result.response.url)) {
+      return result
+    }
+
+    comparedResponses.set(bareUrl, response)
+    reportMatch(bareUrl, response)
+
+    return adoptResponseUrl(response, bareUrl)
+  }
+
+  let initialResult = await adoptUrlWithoutAddedQuery(await adoptInitialResponse())
 
   if (isPresent(initialResult.data)) {
     return initialResult
@@ -883,9 +913,15 @@ const resolveCanonical = async (
   const urlsToTry: Array<string> = []
   const isInitialQueryKept = isEmptyFeed && !isRejected(initialResult.url)
   const initialQuery = getComparableQuery(initialResult.url)
+  const keptQueries = [initialQuery]
+
+  // A URL without a query has none to lose, so a self URL can name the query it redirects to.
+  if (!initialQuery) {
+    keptQueries.push(getComparableQuery(initialResult.response.url))
+  }
 
   for (const selfRequestUrl of selfRequestUrls) {
-    if (isInitialQueryKept && getComparableQuery(selfRequestUrl) !== initialQuery) {
+    if (isInitialQueryKept && !keptQueries.includes(getComparableQuery(selfRequestUrl))) {
       continue
     }
 
@@ -913,7 +949,9 @@ const resolveCanonical = async (
 
     if (response) {
       // A self URL whose response lands on a non-http URL is not trusted.
-      const selfResult = await adoptResponseUrl(response, urlToTry, initialResult)
+      const selfResult = await adoptUrlWithoutAddedQuery(
+        await adoptResponseUrl(response, urlToTry, initialResult),
+      )
 
       if (isPresent(selfResult.data)) {
         return selfResult
