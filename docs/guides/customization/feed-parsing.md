@@ -79,7 +79,7 @@ Optional. Return whether the parsed feed has at least one item:
 hasItems?: (feed: Feed) => boolean
 ```
 
-Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When `hasItems` returns `false`, Feedcanon does not match the feed to a URL that lacks a query parameter the input URL carried, unless your `cleanUrlFn` removes that parameter. Without `hasItems`, empty feeds are compared like any other.
+Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When `hasItems` returns `false`, Feedcanon does not match the feed to a URL that lacks a query parameter or changes its value, unless your `cleanUrlFn`, a rewrite or a probe made that URL. Without `hasItems`, empty feeds are compared like any other.
 
 ## Examples
 
