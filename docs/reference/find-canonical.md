@@ -39,7 +39,7 @@ Finds the canonical URL for a given feed URL by fetching, parsing, and testing U
 
 #### Returns
 
-`Promise<string | undefined>`: The canonical URL, or `undefined` if the feed is invalid or unreachable. An error thrown by `repairUrlFn`, `resolveUrlFn` or `cleanUrlFn` goes to `onError` with the option's name as the `phase`, and the URL goes on as it arrived, or is dropped when `resolveUrlFn` fails on a relative URL. So does a promise any of them returns, since all three are sync. An error thrown by any other option you pass in, such as `existsFn` or `onMatch`, resolves to `undefined` as well, and goes to `onError`. A few errors only skip one step and the lookup carries on: a rewrite or probe that throws, and a parser that throws on a candidate's body. These go to `onError` too. A `fetchFn` that throws is a failed request and is not reported.
+`Promise<string | undefined>`: The canonical URL, or `undefined` if the feed is invalid or unreachable. An error thrown by `repairUrlFn`, `resolveUrlFn` or `cleanUrlFn` goes to `onError` with the option's name as the `phase`, and the URL goes on as it arrived, or is dropped when `resolveUrlFn` fails on a relative URL. A promise any of them returns goes to `onError` too, since all three are sync, but a URL that `resolveUrlFn` answers with a promise is always dropped. An error thrown by any other option you pass in, such as `existsFn` or `onMatch`, resolves to `undefined` as well, and goes to `onError`. A few errors only skip one step and the lookup carries on: a rewrite or probe that throws, and a parser that throws on a candidate's body. These go to `onError` too. A `fetchFn` that throws is a failed request and is not reported.
 
 #### Example
 
