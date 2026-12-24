@@ -45,13 +45,9 @@ describe('defaultFetch', () => {
     return capturedOptions
   }
 
-  beforeEach(() => {
-    fetchSpy.mockReset()
-  })
+  beforeEach(() => fetchSpy.mockReset())
 
-  afterAll(() => {
-    fetchSpy.mockRestore()
-  })
+  afterAll(() => fetchSpy.mockRestore())
 
   it('should call native fetch with correct URL', async () => {
     fetchSpy.mockImplementation(

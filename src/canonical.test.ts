@@ -9192,9 +9192,7 @@ describe('findCanonical', () => {
     describe('defaults', () => {
       const fetchSpy = spyOn(globalThis, 'fetch')
 
-      afterAll(() => {
-        fetchSpy.mockRestore()
-      })
+      afterAll(() => fetchSpy.mockRestore())
 
       it('should use defaultParser and defaultFetch when options are omitted', async () => {
         const value = 'https://example.com/feed'
