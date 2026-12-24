@@ -48,7 +48,7 @@ Use a single tier with minimal normalization:
 import { findCanonical } from 'feedcanon'
 
 const url = await findCanonical('https://example.com/feed', {
-  tiers: [{}], // No URL transformations
+  tiers: [{}], // Tries the URL in lowercase, then as it is
 })
 ```
 
