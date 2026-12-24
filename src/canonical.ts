@@ -1086,6 +1086,8 @@ const resolveCanonical = async (
         ...tier,
         stripScheme: tier.stripScheme ?? stripProtocol,
         stripFragment: !isFragmentKept && (stripHash ?? tier.stripFragment),
+        // A tier that strips the query need not sort it, so a query it keeps is sorted here.
+        sortQueryParams: tier.sortQueryParams || (isQueryKept && tier.stripQuery),
         stripQuery: !isQueryKept && tier.stripQuery,
       }
 

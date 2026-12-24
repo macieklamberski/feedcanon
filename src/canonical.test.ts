@@ -3307,6 +3307,20 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBe(value)
         })
 
+        it('should sort the kept parameters of an empty feed', async () => {
+          const value = 'https://example.com/index.php?module=rss&act=rss'
+          const expected = 'https://example.com/index.php?act=rss&module=rss'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/index.php?module=rss&act=rss': { body: emptyBody },
+              'https://example.com/index.php?act=rss&module=rss': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
         it('should adopt a self URL that orders the parameters differently', async () => {
           const value = 'https://www.example.com/old.rss?tag=a&page=2'
           const expected = 'https://example.com/new.rss?page=2&tag=a'
