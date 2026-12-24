@@ -113,7 +113,7 @@ https://www.example.com/feed/?id=123&utm_source=twitter
 
 Only Tier 1 drops the query. To remove tracking params from the other tiers too, pass a `cleanUrlFn`, which runs on the response URL before the tiers (see [URL Tiers](/guides/customization/url-tiers#strip-tracking-params)).
 
-A feed with no items keeps its query parameters. Two empty feeds look the same, so a search or a filter that returns nothing would otherwise match the URL without it. Parameters your `cleanUrlFn`, a rewrite, a probe or a permanent redirect of the input removes are still dropped.
+A feed with no items keeps its query parameters. Two empty feeds look the same, so a search or a filter that returns nothing would otherwise match the URL without it. Parameters your `cleanUrlFn`, a rewrite, a probe or a permanent redirect of the input removes are still dropped. So is a query the server adds itself: when `/feed` redirects to `/feed?v=123`, both end on `/feed`.
 
 ::: details Deviations from URI equivalence
 Some tiers drop parts of a URL that [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) treat as significant. That's safe because Feedcanon never returns such a candidate unseen: it fetches each one and keeps it only if it serves the same feed, even when your `existsFn` already knows the URL.
