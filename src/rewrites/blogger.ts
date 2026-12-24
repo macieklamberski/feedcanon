@@ -1,8 +1,13 @@
-import { normalizeUrl, parseBuiltUrl, toBuiltUrl } from 'trousse'
+import { isAnyOf, normalizeUrl, parseBuiltUrl, type QueryParamPredicate, toBuiltUrl } from 'trousse'
 import { blogger, blogspot, getMainFeedUrl, getMainSiteUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
 const platforms = [blogger, blogspot]
+
+// Blogger answers alt=json with JSON and an empty alt with a 400, never with a feed.
+const isFeedlessAlt: QueryParamPredicate = (name, value) => {
+  return name === 'alt' && (!value || isAnyOf(value, 'json'))
+}
 
 const cleanUrl = (url: URL): URL => {
   const normalized = normalizeUrl(url.href, {
@@ -12,6 +17,7 @@ const cleanUrl = (url: URL): URL => {
     normalizeEncoding: true,
     normalizeUnicode: true,
     stripEmptyQuery: true,
+    stripQueryParams: isFeedlessAlt,
     sortQueryParams: true,
   })
 
