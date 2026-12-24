@@ -46,7 +46,6 @@ describe('defaultFetch', () => {
   }
 
   beforeEach(() => fetchSpy.mockReset())
-
   afterAll(() => fetchSpy.mockRestore())
 
   it('should call native fetch with correct URL', async () => {
