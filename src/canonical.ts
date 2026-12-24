@@ -69,6 +69,13 @@ const addWww = (url: string): string => {
   return parsed?.href ?? url
 }
 
+// The query of a URL with its parameters sorted, so two URLs that order them differently compare
+// equal.
+const getComparableQuery = (url: string): string | undefined => {
+  // biome-ignore lint/plugin/noUrlHookBypass: Reads the query of a url the hooks already resolved.
+  return parseUrl(normalizeUrl(url, { sortQueryParams: true, stripEmptyQuery: true }))?.search
+}
+
 // Overload 1: Default DefaultParserResult, parser optional.
 export function findCanonical<
   TResponse extends FetchFnResponse = FetchFnResponse,
@@ -485,6 +492,8 @@ const resolveCanonical = async (
     }
   }
 
+  // A query can select what the feed holds, such as a search or a filter, and two empty feeds
+  // compare equal. So an empty feed never proves that a URL with another query serves it.
   let isEmptyFeed: boolean
 
   try {
@@ -493,32 +502,6 @@ const resolveCanonical = async (
     callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
-  }
-
-  // The URL the search goes on from, once the initial response is adopted.
-  let searchSourceUrl: string | undefined
-
-  // A query can select what the feed holds, such as a search or a filter, and two empty feeds
-  // compare equal. So an empty feed is not matched by a URL that changes the query of the source.
-  const dropsSourceQuery = (url: string): boolean => {
-    if (!isEmptyFeed || !searchSourceUrl || isRejected(searchSourceUrl)) {
-      return false
-    }
-
-    // biome-ignore lint/plugin/noUrlHookBypass: The source is a url the search adopted.
-    const sourceParams = parseUrl(searchSourceUrl)?.searchParams
-    // biome-ignore lint/plugin/noUrlHookBypass: A response, redirect or tier url is read as the server sent it, never repaired.
-    const params = parseUrl(url)?.searchParams
-
-    return [...(sourceParams?.keys() ?? [])].some((name) => {
-      const sourceValues = sourceParams?.getAll(name) ?? []
-      const values = params?.getAll(name) ?? []
-
-      return (
-        values.length !== sourceValues.length ||
-        sourceValues.some((value, index) => value !== values[index])
-      )
-    })
   }
 
   // Phases can try the same URL again, so each URL is fetched once and its result reused.
@@ -601,16 +584,8 @@ const resolveCanonical = async (
   ]
 
   // Fetch URL and compare with initial response. Returns response if match, undefined otherwise.
-  // A match whose every URL is rejected is no match. A trusted URL comes from a rewrite, a probe or
-  // the cleaner of the caller, which can drop a query on purpose.
-  const fetchAndCompare = async (
-    url: string,
-    { isTrusted = false } = {},
-  ): Promise<FetchFnResponse | undefined> => {
-    if (!isTrusted && dropsSourceQuery(url)) {
-      return
-    }
-
+  // A match whose every URL is rejected is no match.
+  const fetchAndCompare = async (url: string): Promise<FetchFnResponse | undefined> => {
     if (comparedResponses.has(url)) {
       const comparedResponse = comparedResponses.get(url)
 
@@ -633,10 +608,6 @@ const resolveCanonical = async (
     }
 
     if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(response))) {
-      return
-    }
-
-    if (!isTrusted && dropsSourceQuery(getFetchedSourceUrl(response, url) ?? url)) {
       return
     }
 
@@ -756,7 +727,7 @@ const resolveCanonical = async (
       return adoptCleanedUrl(fetchedUrl, requestUrl, response)
     }
 
-    const rewrittenResponse = await fetchAndCompare(rewrittenUrl, { isTrusted: true })
+    const rewrittenResponse = await fetchAndCompare(rewrittenUrl)
 
     if (!rewrittenResponse) {
       return adoptCleanedUrl(fetchedUrl, requestUrl, response)
@@ -824,7 +795,7 @@ const resolveCanonical = async (
       return { ...createResult(cleanedUrl, response), uncleanedUrl: responseUrl }
     }
 
-    const cleanedResponse = await fetchAndCompare(cleanedUrl, { isTrusted: true })
+    const cleanedResponse = await fetchAndCompare(cleanedUrl)
 
     if (!cleanedResponse) {
       return createResult(responseUrl, response)
@@ -899,15 +870,19 @@ const resolveCanonical = async (
     return initialResult
   }
 
-  searchSourceUrl = initialResult.url
-
   // Phase 3: Validate self URLs.
   // Try each self URL, then its alternate protocol if it fails (e.g., feed:// resolved to https://
   // but only http:// works). This ensures we don't lose a valid self URL due to protocol mismatch.
   let candidateSource = initialResult
   const urlsToTry: Array<string> = []
+  const isInitialQueryKept = isEmptyFeed && !isRejected(initialResult.url)
+  const initialQuery = getComparableQuery(initialResult.url)
 
   for (const selfRequestUrl of selfRequestUrls) {
+    if (isInitialQueryKept && getComparableQuery(selfRequestUrl) !== initialQuery) {
+      continue
+    }
+
     // A rejected self URL is only a way to other URLs, needed when the response URL is rejected.
     if (isRejected(selfRequestUrl) && !isRejected(initialResult.url)) {
       continue
@@ -955,7 +930,7 @@ const resolveCanonical = async (
       return
     }
 
-    const response = await fetchAndCompare(probeUrl, { isTrusted: true })
+    const response = await fetchAndCompare(probeUrl)
 
     if (response) {
       return adoptResponseUrl(response, probeUrl)
@@ -1080,7 +1055,6 @@ const resolveCanonical = async (
   // target the call has not searched from yet is searched in turn, as when the call starts there.
   const searchFrom = async (source: CanonicalResult): Promise<CanonicalResult> => {
     startedUrls.push(source.url)
-    searchSourceUrl = source.url
 
     // Phase 5: Generate Candidates.
     // Each tier is tried in lowercase first. A server that ignores the case of the path and query
@@ -1091,9 +1065,15 @@ const resolveCanonical = async (
     // biome-ignore lint/plugin/noUrlHookBypass: A response, redirect or tier url is read as the server sent it, never repaired.
     const lowercaseUrl = parseUrl(source.url)
 
+    const isQueryKept = isEmptyFeed && !isRejected(source.url)
+
     if (lowercaseUrl) {
       lowercaseUrl.pathname = lowercaseUrl.pathname.toLowerCase()
-      lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+
+      if (!isQueryKept) {
+        lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+      }
+
       baseUrls.unshift(lowercaseUrl.href)
     }
 
@@ -1106,6 +1086,7 @@ const resolveCanonical = async (
         ...tier,
         stripScheme: tier.stripScheme ?? stripProtocol,
         stripFragment: !isFragmentKept && (stripHash ?? tier.stripFragment),
+        stripQuery: !isQueryKept && tier.stripQuery,
       }
 
       for (const url of baseUrls) {
