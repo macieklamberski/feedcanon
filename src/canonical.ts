@@ -69,11 +69,17 @@ const addWww = (url: string): string => {
   return parsed?.href ?? url
 }
 
-// The query of a URL with its parameters sorted, so two URLs that order them differently compare
-// equal.
+// The query of a URL with its parameters sorted and their encoding normalized, so two spellings of
+// one query compare equal.
 const getComparableQuery = (url: string): string | undefined => {
+  const comparableUrl = normalizeUrl(url, {
+    sortQueryParams: true,
+    stripEmptyQuery: true,
+    normalizeEncoding: true,
+  })
+
   // biome-ignore lint/plugin/noUrlHookBypass: Reads the query of a url the hooks already resolved.
-  return parseUrl(normalizeUrl(url, { sortQueryParams: true, stripEmptyQuery: true }))?.search
+  return parseUrl(comparableUrl)?.search
 }
 
 // Overload 1: Default DefaultParserResult, parser optional.
@@ -1089,6 +1095,7 @@ const resolveCanonical = async (
         // A tier that strips the query need not sort it, so a query it keeps is sorted here.
         sortQueryParams: tier.sortQueryParams || (isQueryKept && tier.stripQuery),
         stripQuery: !isQueryKept && tier.stripQuery,
+        lowercaseQuery: !isQueryKept && tier.lowercaseQuery,
       }
 
       for (const url of baseUrls) {

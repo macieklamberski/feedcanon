@@ -3307,6 +3307,42 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBe(value)
         })
 
+        it('should adopt a self URL that encodes the query differently', async () => {
+          const value = 'https://www.example.com/old.rss?tag=caf%c3%a9'
+          const expected = 'https://example.com/new.rss?tag=caf%C3%A9'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Merge requests</title>
+                <atom:link rel="self" href="https://example.com/new.rss?tag=caf%C3%A9"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/old.rss?tag=caf%c3%a9': { body },
+              'https://example.com/new.rss?tag=caf%C3%A9': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep the case of a filter value under a tier that lowercases the query', async () => {
+          const value = 'https://example.com/feed?tag=News'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?tag=News': { body: emptyBody },
+              'https://example.com/feed?tag=news': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            tiers: [{ stripWww: true, lowercaseQuery: true }],
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
         it('should sort the kept parameters of an empty feed', async () => {
           const value = 'https://example.com/index.php?module=rss&act=rss'
           const expected = 'https://example.com/index.php?act=rss&module=rss'
