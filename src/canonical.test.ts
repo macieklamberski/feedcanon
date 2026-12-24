@@ -3623,6 +3623,64 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBe(value)
         })
 
+        it('should keep a filter when an empty feed names the shared URL it redirects to', async () => {
+          const value = 'https://example.com/search.rss?q=physics'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Search results</title>
+                <atom:link rel="self" href="https://example.com/empty.rss"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search.rss?q=physics': {
+                body,
+                url: 'https://example.com/empty.rss',
+                redirects: [{ url: 'https://example.com/search.rss?q=physics', status: 302 }],
+              },
+              'https://example.com/search.rss': { body },
+              'https://example.com/empty.rss': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should fetch each URL once when the server adds a query to an empty feed', async () => {
+          const value = 'https://example.com/feed?v=6cc98ba2045f'
+          const expected = [value, 'https://example.com/feed']
+          const fetchedUrls: Array<string> = []
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Shop news</title>
+                <atom:link rel="self" href="https://example.com/feed?v=6cc98ba2045f"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?v=6cc98ba2045f': { body },
+              'https://example.com/feed': {
+                body,
+                url: 'https://example.com/feed?v=6cc98ba2045f',
+                redirects: [{ url: 'https://example.com/feed', status: 307 }],
+              },
+            }),
+            parser: defaultParser,
+            onFetch: ({ url }) => {
+              fetchedUrls.push(url)
+            },
+          })
+
+          await findCanonical(value, options)
+
+          expect(fetchedUrls).toEqual(expected)
+        })
+
         it('should try a self URL with another query when cleanUrlFn rejects the URL of an empty feed', async () => {
           const value = 'https://example.com/feed?preview=1'
           const expected = 'https://example.com/news.rss?tag=physics'
