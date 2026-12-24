@@ -3622,6 +3622,32 @@ describe('findCanonical', () => {
 
           expect(await findCanonical(value, options)).toBe(value)
         })
+
+        it('should try a self URL with another query when cleanUrlFn rejects the URL of an empty feed', async () => {
+          const value = 'https://example.com/feed?preview=1'
+          const expected = 'https://example.com/news.rss?tag=physics'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Physics news</title>
+                <atom:link rel="self" href="https://example.com/news.rss?tag=physics"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?preview=1': { body },
+              'https://example.com/feed': { status: 404 },
+              'https://example.com/news.rss?tag=physics': { body },
+            }),
+            parser: defaultParser,
+            cleanUrlFn: (url) => {
+              return url.includes('preview=') ? '' : url
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
       })
     })
 
