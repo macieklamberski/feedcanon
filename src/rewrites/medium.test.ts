@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'bun:test'
+import { mediumRewrite } from './medium.js'
+
+describe('mediumRewrite', () => {
+  describe('match', () => {
+    it('should match medium.com', () => {
+      const value = new URL('https://medium.com/@alice/feed')
+
+      expect(mediumRewrite.match(value)).toBe(true)
+    })
+
+    it('should not match other domains', () => {
+      const value = new URL('https://example.com/@alice/feed')
+
+      expect(mediumRewrite.match(value)).toBe(false)
+    })
+  })
+
+  describe('rewrite', () => {
+    it('should rewrite a user feed with the feed segment first', () => {
+      const value = new URL('https://medium.com/feed/@alice')
+      const expected = 'https://medium.com/@alice/feed'
+
+      expect(mediumRewrite.rewrite(value).href).toBe(expected)
+    })
+
+    it('should keep a profile page', () => {
+      const value = new URL('https://medium.com/@alice')
+      const expected = 'https://medium.com/@alice'
+
+      expect(mediumRewrite.rewrite(value).href).toBe(expected)
+    })
+  })
+})

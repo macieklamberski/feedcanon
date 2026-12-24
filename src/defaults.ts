@@ -1,24 +1,27 @@
 import { parseFeed } from 'feedsmith'
 import {
+  composeUrlHooks,
   createAcceptHeader,
   feedMimeTypes,
   genericFeedMimeTypes,
-  isHttpUrl,
+  getOrigin,
+  isRelation,
   type NormalizeOptions,
-  parseUrl,
-  resolveUrl,
+  parseHttpUrl,
+  t,
 } from 'trousse'
+import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
-import { createSignature, isRelation, neutralizeUrls } from './utils.js'
+import { createSignature, neutralizeUrls } from './utils/signatures.js'
 
 export const defaultNormalizeOptions: NormalizeOptions = {
-  stripProtocol: true,
+  stripScheme: true,
   stripAuthentication: false,
   stripWww: true,
   stripTrailingSlash: true,
   stripRootSlash: true,
   collapseSlashes: true,
-  stripHash: true,
+  stripFragment: true,
   sortQueryParams: true,
   stripQuery: false,
   stripEmptyQuery: true,
@@ -91,20 +94,21 @@ export const defaultFetch: FetchFn = async (url, options) => {
     }
 
     if (redirects.length === maxRedirects) {
-      throw new TypeError(`Too many redirects from ${url}`)
+      throw new TypeError(t(locales.errors.tooManyRedirects, { url }))
     }
 
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
-    const locationUrl = new URL(location, requestUrl)
-
     // A redirect is followed only to another http or https URL, never to data: or file:.
-    if (!isHttpUrl(locationUrl)) {
-      throw new TypeError(`Redirect to a non-HTTP URL from ${url}`)
+    // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
+    const locationUrl = parseHttpUrl(location, requestUrl)
+
+    if (!locationUrl) {
+      throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
     }
 
     // Credentials for one origin never reach another.
-    if (locationUrl.origin !== new URL(requestUrl).origin) {
+    if (locationUrl.origin !== getOrigin(requestUrl)) {
       for (const name of credentialHeaders) {
         headers.delete(name)
       }
@@ -141,33 +145,24 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
       return parseFeed(body)
     } catch {}
   },
-  getSelfUrl: (parsed, responseUrl) => {
+  getSelfUrl: (parsed, responseUrl, repairUrlFn, resolveUrlFn) => {
+    const hooks = composeUrlHooks({ repairUrlFn, resolveUrlFn })
+
     // See: https://www.jsonfeed.org/version/1.1/, the feed_url field.
     if (parsed.format === 'json') {
-      return parsed.feed.feed_url
+      return hooks.repairUrl(parsed.feed.feed_url, responseUrl)
     }
 
+    // A relative href resolves against xml:base, itself resolved against the response URL (RFC 4287
+    // §2, RFC 3986 §5.1). Feedsmith keeps only the root element's xml:base.
     const href = retrieveSelfLink(parsed)?.href
-    const base = parsed.feed.xml?.base
+    const xmlBaseUrl = hooks.resolveUrl(parsed.feed.xml?.base, responseUrl)
 
-    if (!href || !base) {
-      return href
+    if (!xmlBaseUrl) {
+      return hooks.repairUrl(href, responseUrl)
     }
 
-    // Without the response URL, only an absolute xml:base can resolve the href.
-    if (!responseUrl && !parseUrl(base)) {
-      return href
-    }
-
-    // A relative href resolves against xml:base, itself resolved against the response URL (RFC
-    // 4287 §2, RFC 3986 §5.1). Feedsmith keeps only the root element's xml:base.
-    const baseUrl = resolveUrl(base, responseUrl) ?? responseUrl
-
-    if (!baseUrl) {
-      return href
-    }
-
-    return resolveUrl(href, baseUrl)
+    return hooks.resolveUrl(href, xmlBaseUrl)
   },
   hasItems: (parsed) => {
     if (parsed.format === 'atom') {
@@ -226,9 +221,12 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
     }
 
     const urls = [responseUrl, ...comparedUrls]
+    // Feeds write the site link without a scheme too, which a join would read as a path. A refused
+    // link, such as a mail address, still names the host the item links are on.
+    const siteUrl = composeUrlHooks().resolveTypedUrl(contentUrl) ?? contentUrl
 
-    if (contentUrl) {
-      urls.push(contentUrl)
+    if (siteUrl) {
+      urls.push(siteUrl)
     }
 
     // With compared URLs the hosts are kept and only the URL form is neutralized, so a link to
@@ -247,7 +245,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: false,
     stripQuery: true,
     stripEmptyQuery: true,
@@ -261,7 +259,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,
@@ -275,7 +273,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,
@@ -289,7 +287,7 @@ export const defaultTiers: Array<Tier> = [
     stripHostTrailingDot: true,
     stripTrailingSlash: false,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     sortQueryParams: true,
     stripQuery: false,
     stripEmptyQuery: true,

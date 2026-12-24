@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import type { MaybePromise } from 'trousse'
 import { defaultFetch, defaultParser } from './defaults.js'
 import type { DefaultParserResult, FetchFnResponse } from './types.js'
 
@@ -6,7 +7,7 @@ describe('defaultFetch', () => {
   type MockResponse = Pick<Response, 'headers' | 'text' | 'url' | 'status' | 'type'>
 
   const createFetchMock = (
-    implementation: (url: string, options?: RequestInit) => Response | Promise<Response>,
+    implementation: (url: string, options?: RequestInit) => MaybePromise<Response>,
   ): typeof fetch => {
     // @ts-expect-error: This is for testing purposes.
     return implementation
@@ -464,6 +465,20 @@ describe('defaultFetch', () => {
     expect(throwing()).rejects.toThrow('Redirect to a non-HTTP URL')
   })
 
+  it('should throw when a redirect location does not parse', () => {
+    fetchSpy.mockImplementation(
+      createFetchMock(() => {
+        return createMockResponse({
+          status: 302,
+          headers: new Headers({ location: 'http://[' }),
+        })
+      }),
+    )
+    const throwing = () => defaultFetch('https://example.com/feed')
+
+    expect(throwing()).rejects.toThrow('Redirect to a non-HTTP URL')
+  })
+
   it('should throw after 20 redirects', async () => {
     fetchSpy.mockImplementation(
       createFetchMock((url: string) => {
@@ -480,7 +495,7 @@ describe('defaultFetch', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(21)
   })
 
-  it('should propagate error when native fetch throws', async () => {
+  it('should propagate error when native fetch throws', () => {
     fetchSpy.mockImplementation(
       createFetchMock(() => {
         throw new TypeError('Failed to fetch')
@@ -488,10 +503,10 @@ describe('defaultFetch', () => {
     )
     const throwing = () => defaultFetch('https://example.com/feed.xml')
 
-    await expect(throwing()).rejects.toThrow('Failed to fetch')
+    expect(throwing()).rejects.toThrow('Failed to fetch')
   })
 
-  it('should propagate error when response.text() rejects', async () => {
+  it('should propagate error when response.text() rejects', () => {
     fetchSpy.mockImplementation(
       createFetchMock(() => {
         return createMockResponse({
@@ -501,7 +516,7 @@ describe('defaultFetch', () => {
     )
     const throwing = () => defaultFetch('https://example.com/feed.xml')
 
-    await expect(throwing()).rejects.toThrow('Body stream interrupted')
+    expect(throwing()).rejects.toThrow('Body stream interrupted')
   })
 })
 
@@ -848,6 +863,132 @@ describe('defaultParser', () => {
       `
       const parsed = await parseOrThrow(value)
       const expected = 'feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
+    })
+
+    it('should return self href as is with scheme-less xml:base with a port and no retrieval URL', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.com:8080/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
+    })
+
+    it('should resolve self href against scheme-less xml:base with a port and retrieval URL', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.org:8080/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'https://example.org:8080/blog/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
+    })
+
+    it('should repair xml:base without retrieval URL', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="http//example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'http://example.org/blog/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
+    })
+
+    it('should resolve self href against protocol-relative xml:base without retrieval URL', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="//example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'https://example.org/blog/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
+    })
+
+    it('should repair self href before resolving it against xml:base', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="http//example.com/feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'http://example.com/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
+    })
+
+    it('should repair xml:base before resolving the self href against it', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="http//example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'http://example.org/blog/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
+    })
+
+    it('should join a scheme-less xml:base to the retrieval URL as a path', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const expected = 'https://example.com/example.org/blog/feed.atom'
+
+      expect(defaultParser.getSelfUrl(parsed, 'https://example.com/feed')).toBe(expected)
+    })
+
+    it('should return undefined for a self href that cannot be resolved against xml:base', async () => {
+      const value = `
+        <?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/blog/">
+          <title>Test</title>
+          <link rel="self" href="httpss://example.com/feed.atom"/>
+        </feed>
+      `
+      const parsed = await parseOrThrow(value)
+      const repairUrlFn = (url: string) => url
+
+      const selfUrl = defaultParser.getSelfUrl(parsed, 'https://example.com/feed', repairUrlFn)
+
+      expect(selfUrl).toBeUndefined()
+    })
+
+    it('should repair self href without retrieval URL', async () => {
+      const value = JSON.stringify({
+        version: 'https://jsonfeed.org/version/1.1',
+        title: 'Test',
+        feed_url: 'http//example.com/feed.json',
+      })
+      const expected = 'http://example.com/feed.json'
+      const parsed = await parseOrThrow(value)
 
       expect(defaultParser.getSelfUrl(parsed)).toBe(expected)
     })

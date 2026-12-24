@@ -62,19 +62,30 @@ Transforms Blogger and Blogspot URLs to canonical form. Since Blogger/Blogspot U
 |------|-----|
 | `https://example.blogspot.co.uk/feeds/posts/default` | `https://example.blogspot.com/feeds/posts/default` |
 | `https://example.blogspot.de/atom.xml` | `https://example.blogspot.com/feeds/posts/default` |
-| `http://www.example.blogspot.com/feeds/posts/default` | `https://example.blogspot.com/feeds/posts/default` |
-| `http://blogger.com/feeds/123/posts/default` | `https://www.blogger.com/feeds/123/posts/default` |
+| `http://www.example.blogspot.com/feeds/posts/default` | `http://example.blogspot.com/feeds/posts/default` |
+| `http://blogger.com/feeds/123/posts/default` | `http://www.blogger.com/feeds/123/posts/default` |
 
 Transformations applied:
 - Country-specific TLDs (`.blogspot.co.uk`, `.blogspot.de`) → `.blogspot.com`
 - Legacy paths: `/atom.xml` → `/feeds/posts/default`, `/rss.xml` → `/feeds/posts/default?alt=rss`
-- HTTP → HTTPS
 - `blogger.com` → `www.blogger.com`
+- Keeps the scheme it is given. An http URL moves to https only when both serve the same content
 - `www.example.blogspot.com` → `example.blogspot.com`, since the Blogspot certificate does not cover the `www` form
 - Strips Blogger API params that do not change which feed is served: `alt=atom`, `alt=json`, an empty `alt` and `v`
 - Keeps `alt=rss`, which selects the RSS version of the feed
 - Keeps `redirect`: without `redirect=false`, a blog that set up FeedBurner redirects its feed there, and the FeedBurner feed can carry different content
 - Keeps `orderby`, pagination (`max-results`, `start-index`) and date filters (`published-min`, `published-max`, `updated-min`, `updated-max`): a filtered view serves a different set of posts
+
+### Medium
+
+Transforms the two spellings of a Medium user feed into the one the feed names as its own URL. Both serve the same feed:
+
+| From | To |
+|------|-----|
+| `https://medium.com/feed/@example` | `https://medium.com/@example/feed` |
+| `http://www.medium.com/@example/feed` | `http://medium.com/@example/feed` |
+
+A publication under its own `medium.com` subdomain is left as given.
 
 ## Examples
 

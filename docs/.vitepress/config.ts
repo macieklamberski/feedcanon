@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { vitepress } from 'ogier/adapters'
 import { dark } from 'ogier/themes'
 import { defineConfig } from 'vitepress'
@@ -8,15 +9,15 @@ const trailingSlashRegex = /\/$/
 
 const hostname = 'https://feedcanon.dev'
 const og = vitepress({
-  site: { hostname, favicon: { file: new URL('../public/favicon.svg', import.meta.url) } },
+  site: { hostname, favicon: { file: join(import.meta.dirname, '../public/favicon.svg') } },
   card: {
     header: {
       text: 'feedcanon',
-      icon: { file: new URL('../public/favicon.svg', import.meta.url) },
+      icon: { file: join(import.meta.dirname, '../public/favicon.svg') },
     },
     footer: {
       text: 'macieklamberski/feedcanon',
-      icon: { file: new URL('./github.svg', import.meta.url) },
+      icon: { file: join(import.meta.dirname, 'github.svg') },
     },
   },
   style: { theme: { ...dark, accent: '#4d9fff' }, background: { pattern: 'dots' } },
@@ -70,9 +71,10 @@ export default defineConfig({
     },
     nav: [
       {
-        text: 'v2.x',
+        text: 'v3.x',
         items: [
-          { text: 'v2.x (Latest)', link: 'https://feedcanon.dev', target: '_self' },
+          { text: 'v3.x (Latest)', link: 'https://feedcanon.dev', target: '_self' },
+          { text: 'v2.x', link: 'https://v2.feedcanon.dev', target: '_self' },
           { text: 'v1.x', link: 'https://v1.feedcanon.dev', target: '_self' },
         ],
       },
@@ -105,14 +107,14 @@ export default defineConfig({
       },
       {
         text: 'API Reference',
-        items: [
-          { text: 'findCanonical', link: '/reference/find-canonical' },
-          { text: 'Utilities', link: '/reference/utilities' },
-        ],
+        items: [{ text: 'findCanonical', link: '/reference/find-canonical' }],
       },
       {
         text: 'Migration',
-        items: [{ text: 'From 1.x to 2.x', link: '/migration/v1-to-v2' }],
+        items: [
+          { text: 'From 2.x to 3.x', link: '/migration/v2-to-v3' },
+          { text: 'From 1.x to 2.x', link: '/migration/v1-to-v2' },
+        ],
       },
     ],
     search: {
