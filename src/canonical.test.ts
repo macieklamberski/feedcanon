@@ -3551,6 +3551,90 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBe(expected)
         })
 
+        it('should drop a query the server adds when only the build date of the empty feed differs', async () => {
+          const value = 'https://example.com/feed?v=6cc98ba2045f'
+          const expected = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?v=6cc98ba2045f': {
+                body: `
+                  <rss version="2.0">
+                    <channel>
+                      <title>Shop news</title>
+                      <lastBuildDate>Tue, 01 Dec 2026 10:00:00 GMT</lastBuildDate>
+                    </channel>
+                  </rss>
+                `,
+              },
+              'https://example.com/feed': {
+                body: `
+                  <rss version="2.0">
+                    <channel>
+                      <title>Shop news</title>
+                      <lastBuildDate>Tue, 01 Dec 2026 10:00:05 GMT</lastBuildDate>
+                    </channel>
+                  </rss>
+                `,
+                url: 'https://example.com/feed?v=6cc98ba2045f',
+                redirects: [{ url: 'https://example.com/feed', status: 307 }],
+              },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep a query when the URL without it redirects to it and serves an HTML page', async () => {
+          const value = 'https://example.com/feed?q=a'
+          const expected = [{ url: value, body: emptyBody }]
+          const canonicals: Array<{ url: string; body: string }> = []
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?q=a': { body: emptyBody },
+              'https://example.com/feed': {
+                body: '<!doctype html><html><body><p>Please wait.</p></body></html>',
+                url: value,
+                redirects: [{ url: 'https://example.com/feed', status: 302 }],
+              },
+            }),
+            parser: defaultParser,
+            onCanonical: ({ url, response }) => {
+              canonicals.push({ url, body: response.body })
+            },
+          })
+
+          await findCanonical(value, options)
+
+          expect(canonicals).toEqual(expected)
+        })
+
+        const addedQueryOrders: Array<string> = [
+          'https://example.com/index.php?format=feed&type=rss',
+          'https://example.com/index.php?type=rss&format=feed',
+        ]
+
+        it.each(addedQueryOrders)(
+          'should drop a query the server adds in any order from %s',
+          async (value) => {
+            const expected = 'https://example.com/index.php'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/index.php?format=feed&type=rss': { body: emptyBody },
+                'https://example.com/index.php?type=rss&format=feed': { body: emptyBody },
+                'https://example.com/index.php': {
+                  body: emptyBody,
+                  url: 'https://example.com/index.php?format=feed&type=rss',
+                  redirects: [{ url: 'https://example.com/index.php', status: 302 }],
+                },
+              }),
+              parser: defaultParser,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
         const movedQuerySpellings: Array<string> = [
           'https://example.com/feed',
           'https://example.com/index.php?format=feed&type=rss',

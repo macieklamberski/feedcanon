@@ -78,9 +78,14 @@ const getComparableQuery = (url: string): string | undefined => {
   return parseUrl(comparableUrl)?.search
 }
 
-// A URL without the parts a server's redirects often change along the way.
+// A URL without the parts a server's redirects often change along the way, its parameters sorted.
 const getComparableUrl = (url: string): string => {
-  return normalizeUrl(url, { stripScheme: true, stripWww: true, stripTrailingSlash: true })
+  return normalizeUrl(url, {
+    stripScheme: true,
+    stripWww: true,
+    stripTrailingSlash: true,
+    sortQueryParams: true,
+  })
 }
 
 // Overload 1: Default DefaultParserResult, parser optional.
@@ -872,7 +877,7 @@ const resolveCanonical = async (
   }
 
   // A server can add a query itself, such as WooCommerce redirecting /feed/ to /feed/?v=<hash>. When
-  // the URL without the query ends on the URL that served the empty feed, both are one feed, and
+  // the URL without the query ends on the URL that served the empty feed, and serves the same feed,
   // the URL without the query is adopted.
   const adoptUrlWithoutAddedQuery = async (result: CanonicalResult): Promise<CanonicalResult> => {
     const bareUrl = normalizeUrl(result.url, { stripQuery: true })
@@ -891,6 +896,10 @@ const resolveCanonical = async (
     const isQueryAdded = endUrl.startsWith(`${getComparableUrl(bareUrl)}?`)
 
     if (!isQueryAdded || endUrl !== getComparableUrl(result.response.url)) {
+      return result
+    }
+
+    if (!(await compareWithInitialResponse(response.body, response.url))) {
       return result
     }
 
