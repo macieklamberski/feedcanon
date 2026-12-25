@@ -69,6 +69,25 @@ const addWww = (url: string): string => {
   return parsed?.href ?? url
 }
 
+// The query of a URL with its parameters sorted and their encoding normalized, so two spellings of
+// one query compare equal.
+const getComparableQuery = (url: string): string | undefined => {
+  const comparableUrl = normalizeUrl(url, { sortQueryParams: true, normalizeEncoding: true })
+
+  // biome-ignore lint/plugin/noUrlHookBypass: Reads the query of a url the hooks already resolved.
+  return parseUrl(comparableUrl)?.search
+}
+
+// A URL without the parts a server's redirects often change along the way, its parameters sorted.
+const getComparableUrl = (url: string): string => {
+  return normalizeUrl(url, {
+    stripScheme: true,
+    stripWww: true,
+    stripTrailingSlash: true,
+    sortQueryParams: true,
+  })
+}
+
 // Overload 1: Default DefaultParserResult, parser optional.
 export function findCanonical<
   TResponse extends FetchFnResponse = FetchFnResponse,
@@ -485,6 +504,18 @@ const resolveCanonical = async (
     }
   }
 
+  // A query can select what the feed holds, such as a search or a filter, and two empty feeds
+  // compare equal. So an empty feed never proves that a URL with another query serves it.
+  let isEmptyFeed: boolean
+
+  try {
+    isEmptyFeed = parser.hasItems?.(initialResponseFeed) === false
+  } catch (error) {
+    callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
+
+    return
+  }
+
   // Phases can try the same URL again, so each URL is fetched once and its result reused.
   const comparedResponses = new Map<string, FetchFnResponse | undefined>([
     [initialRequestUrl, initialResponse],
@@ -845,7 +876,40 @@ const resolveCanonical = async (
     })
   }
 
-  let initialResult = await adoptInitialResponse()
+  // A server can add a query itself, such as WooCommerce redirecting /feed/ to /feed/?v=<hash>. When
+  // the URL without the query ends on the URL that served the empty feed, and serves the same feed,
+  // the URL without the query is adopted.
+  const adoptUrlWithoutAddedQuery = async (result: CanonicalResult): Promise<CanonicalResult> => {
+    const bareUrl = normalizeUrl(result.url, { stripQuery: true })
+
+    if (!isEmptyFeed || isPresent(result.data) || bareUrl === result.url) {
+      return result
+    }
+
+    const response = comparedResponses.get(bareUrl) ?? (await fetchSuccess(bareUrl))
+
+    if (!response) {
+      return result
+    }
+
+    const endUrl = getComparableUrl(response.url)
+    const isQueryAdded = endUrl.startsWith(`${getComparableUrl(bareUrl)}?`)
+
+    if (!isQueryAdded || endUrl !== getComparableUrl(result.response.url)) {
+      return result
+    }
+
+    if (!(await compareWithInitialResponse(response.body, response.url))) {
+      return result
+    }
+
+    comparedResponses.set(bareUrl, response)
+    reportMatch(bareUrl, response)
+
+    return adoptResponseUrl(response, bareUrl)
+  }
+
+  let initialResult = await adoptUrlWithoutAddedQuery(await adoptInitialResponse())
 
   if (isPresent(initialResult.data)) {
     return initialResult
@@ -856,8 +920,20 @@ const resolveCanonical = async (
   // but only http:// works). This ensures we don't lose a valid self URL due to protocol mismatch.
   let candidateSource = initialResult
   const urlsToTry: Array<string> = []
+  const isInitialQueryKept = isEmptyFeed && !isRejected(initialResult.url)
+  const initialQuery = getComparableQuery(initialResult.url)
+  const keptQueries = [initialQuery]
+
+  // A URL without a query has none to lose, so a self URL can name the query it redirects to.
+  if (!initialQuery) {
+    keptQueries.push(getComparableQuery(initialResult.response.url))
+  }
 
   for (const selfRequestUrl of selfRequestUrls) {
+    if (isInitialQueryKept && !keptQueries.includes(getComparableQuery(selfRequestUrl))) {
+      continue
+    }
+
     // A rejected self URL is only a way to other URLs, needed when the response URL is rejected.
     if (isRejected(selfRequestUrl) && !isRejected(initialResult.url)) {
       continue
@@ -882,7 +958,9 @@ const resolveCanonical = async (
 
     if (response) {
       // A self URL whose response lands on a non-http URL is not trusted.
-      const selfResult = await adoptResponseUrl(response, urlToTry, initialResult)
+      const selfResult = await adoptUrlWithoutAddedQuery(
+        await adoptResponseUrl(response, urlToTry, initialResult),
+      )
 
       if (isPresent(selfResult.data)) {
         return selfResult
@@ -1040,9 +1118,15 @@ const resolveCanonical = async (
     // biome-ignore lint/plugin/noUrlHookBypass: A response, redirect or tier url is read as the server sent it, never repaired.
     const lowercaseUrl = parseUrl(source.url)
 
+    const isQueryKept = isEmptyFeed && !isRejected(source.url)
+
     if (lowercaseUrl) {
       lowercaseUrl.pathname = lowercaseUrl.pathname.toLowerCase()
-      lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+
+      if (!isQueryKept) {
+        lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+      }
+
       baseUrls.unshift(lowercaseUrl.href)
     }
 
@@ -1055,6 +1139,10 @@ const resolveCanonical = async (
         ...tier,
         stripScheme: tier.stripScheme ?? stripProtocol,
         stripFragment: !isFragmentKept && (stripHash ?? tier.stripFragment),
+        // A tier that strips the query need not sort it, so a query it keeps is sorted here.
+        sortQueryParams: tier.sortQueryParams || (isQueryKept && tier.stripQuery),
+        stripQuery: !isQueryKept && tier.stripQuery,
+        lowercaseQuery: !isQueryKept && tier.lowercaseQuery,
       }
 
       for (const url of baseUrls) {

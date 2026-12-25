@@ -3136,6 +3136,661 @@ describe('findCanonical', () => {
 
         expect(await findCanonical(value, options)).toBe(value)
       })
+
+      describe('empty feed with a query', () => {
+        const emptyBody = `
+          <rss version="2.0">
+            <channel>
+              <title>Merge requests</title>
+            </channel>
+          </rss>
+        `
+        const fullBody = `
+          <rss version="2.0">
+            <channel>
+              <title>Merge requests</title>
+              <item>
+                <guid>https://example.com/merge_requests/1</guid>
+              </item>
+            </channel>
+          </rss>
+        `
+
+        it('should keep a filter parameter when both feeds are empty', async () => {
+          const value = 'https://example.com/merge_requests.atom?state=closed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/merge_requests.atom?state=closed': { body: emptyBody },
+              'https://example.com/merge_requests.atom': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should strip a parameter the server ignores when the feed has items', async () => {
+          const value = 'https://example.com/merge_requests.atom?state=opened'
+          const expected = 'https://example.com/merge_requests.atom'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/merge_requests.atom?state=opened': { body: fullBody },
+              'https://example.com/merge_requests.atom': { body: fullBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep a tracking parameter on an empty feed without cleanUrlFn', async () => {
+          const value = 'https://example.com/feed?utm_source=newsletter'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?utm_source=newsletter': { body: emptyBody },
+              'https://example.com/feed': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should strip a parameter cleanUrlFn removes on an empty feed', async () => {
+          const value = 'https://www.example.com/feed?doing_wp_cron=123'
+          const expected = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/feed?doing_wp_cron=123': { body: emptyBody },
+              'https://example.com/feed': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            cleanUrlFn: stripWpCron,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep a filter parameter when an empty feed declares a self URL without it', async () => {
+          const value = 'https://example.com/search_rss?SearchableText=physics'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Search results</title>
+                <atom:link rel="self" href="https://example.com/search_rss"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search_rss?SearchableText=physics': { body },
+              'https://example.com/search_rss': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should upgrade an empty feed whose input redirect dropped the parameter', async () => {
+          const value = 'http://example.com/?feed=comments-rss2'
+          const expected = 'https://example.com/comments/feed/'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'http://example.com/?feed=comments-rss2': {
+                body: emptyBody,
+                url: 'http://example.com/comments/feed/',
+                redirects: [{ url: 'http://example.com/?feed=comments-rss2', status: 301 }],
+              },
+              'http://example.com/comments/feed': { status: 404 },
+              'https://example.com/comments/feed/': { body: emptyBody },
+              'https://example.com/comments/feed': { status: 404 },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep the case of a filter value when both feeds are empty', async () => {
+          const value = 'https://example.com/feed?tag=News'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?tag=News': { body: emptyBody },
+              'https://example.com/feed?tag=news': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should refuse a self URL with another filter value on an empty feed', async () => {
+          const value = 'https://example.com/search_rss?state=closed'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Search results</title>
+                <atom:link rel="self" href="https://example.com/search_rss?state=opened"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search_rss?state=closed': { body },
+              'https://example.com/search_rss?state=opened': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should refuse a self URL that adds a filter to an empty feed', async () => {
+          const value = 'https://example.com/merge_requests.atom'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Merge requests</title>
+                <atom:link rel="self" href="https://example.com/merge_requests.atom?state=opened"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/merge_requests.atom': { body },
+              'https://example.com/merge_requests.atom?state=opened': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should adopt a self URL that encodes the query differently', async () => {
+          const value = 'https://www.example.com/old.rss?tag=caf%c3%a9'
+          const expected = 'https://example.com/new.rss?tag=caf%C3%A9'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Merge requests</title>
+                <atom:link rel="self" href="https://example.com/new.rss?tag=caf%C3%A9"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/old.rss?tag=caf%c3%a9': { body },
+              'https://example.com/new.rss?tag=caf%C3%A9': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep the case of a filter value under a tier that lowercases the query', async () => {
+          const value = 'https://example.com/feed?tag=News'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?tag=News': { body: emptyBody },
+              'https://example.com/feed?tag=news': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            tiers: [{ stripWww: true, lowercaseQuery: true }],
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should sort the kept parameters of an empty feed', async () => {
+          const value = 'https://example.com/index.php?module=rss&act=rss'
+          const expected = 'https://example.com/index.php?act=rss&module=rss'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/index.php?module=rss&act=rss': { body: emptyBody },
+              'https://example.com/index.php?act=rss&module=rss': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should adopt a self URL that orders the parameters differently', async () => {
+          const value = 'https://www.example.com/old.rss?tag=a&page=2'
+          const expected = 'https://example.com/new.rss?page=2&tag=a'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Merge requests</title>
+                <atom:link rel="self" href="https://example.com/new.rss?page=2&amp;tag=a"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/old.rss?tag=a&page=2': { body },
+              'https://example.com/new.rss?page=2&tag=a': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep a filter the input redirect adds to an empty feed', async () => {
+          const value = 'https://example.com/search/physics/feed'
+          const expected = 'https://example.com/search.rss?q=physics'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search/physics/feed': {
+                body: emptyBody,
+                url: 'https://example.com/search.rss?q=physics',
+                redirects: [{ url: 'https://example.com/search/physics/feed', status: 301 }],
+              },
+              'https://example.com/search.rss?q=physics': { body: emptyBody },
+              'https://example.com/search.rss': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep the filter of an empty feed behind a temporary redirect', async () => {
+          const value = 'https://example.com/search.rss?q=physics'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search.rss?q=physics': {
+                body: emptyBody,
+                url: 'https://example.com/cache/abc.xml',
+                redirects: [{ url: 'https://example.com/search.rss?q=physics', status: 302 }],
+              },
+              'https://example.com/search.rss': { body: emptyBody },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should apply a probe that drops a parameter to an empty feed', async () => {
+          const value = 'https://www.example.com/?feed=comments-rss2'
+          const expected = 'https://example.com/comments/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://www.example.com/?feed=comments-rss2': { body: emptyBody },
+              'https://www.example.com/comments/feed': { body: emptyBody },
+              'https://example.com/comments/feed': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            probes: [wordpressProbe],
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should leave a URL cleanUrlFn rejects on an empty feed', async () => {
+          const value = 'https://example.com/feed?preview=1'
+          const expected = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?preview=1': { body: emptyBody },
+              'https://example.com/feed': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            cleanUrlFn: (url) => {
+              return url.includes('preview=') ? '' : url
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should fetch the URL without the filter parameter once when the feed is empty', async () => {
+          const value = 'https://example.com/merge_requests.atom?state=closed'
+          const expected = [value, 'https://example.com/merge_requests.atom']
+          const fetchedUrls: Array<string> = []
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/merge_requests.atom?state=closed': { body: emptyBody },
+              'https://example.com/merge_requests.atom': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            onFetch: ({ url }) => {
+              fetchedUrls.push(url)
+            },
+          })
+
+          await findCanonical(value, options)
+
+          expect(fetchedUrls).toEqual(expected)
+        })
+
+        it('should not report the URL without the filter parameter as a match of an empty feed', async () => {
+          const value = 'https://example.com/merge_requests.atom?state=closed'
+          const matchedUrls: Array<string> = []
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/merge_requests.atom?state=closed': { body: emptyBody },
+              'https://example.com/merge_requests.atom': { body: emptyBody },
+            }),
+            parser: defaultParser,
+            onMatch: ({ url }) => {
+              matchedUrls.push(url)
+            },
+          })
+
+          await findCanonical(value, options)
+
+          expect(matchedUrls).toEqual([value])
+        })
+
+        const addedQuerySpellings: Array<string> = [
+          'https://example.com/feed',
+          'https://example.com/feed?v=6cc98ba2045f',
+          'https://example.com/feed?v=79cba1185463', // An older value the server replaces
+        ]
+
+        it.each(addedQuerySpellings)(
+          'should drop a query the server adds to an empty feed from %s',
+          async (value) => {
+            const expected = 'https://example.com/feed'
+            const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Shop news</title>
+                <atom:link rel="self" href="https://example.com/feed?v=6cc98ba2045f"/>
+              </channel>
+            </rss>
+          `
+            const url = 'https://example.com/feed?v=6cc98ba2045f'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/feed': {
+                  body,
+                  url,
+                  redirects: [{ url: 'https://example.com/feed', status: 307 }],
+                },
+                'https://example.com/feed?v=6cc98ba2045f': { body },
+                'https://example.com/feed?v=79cba1185463': {
+                  body,
+                  url,
+                  redirects: [{ url: 'https://example.com/feed?v=79cba1185463', status: 307 }],
+                },
+              }),
+              parser: defaultParser,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
+        it('should drop a query added by a redirect that also changes the scheme, www. and slash', async () => {
+          const value = 'http://example.com/feed?v=6cc98ba2045f'
+          const expected = 'https://www.example.com/feed/'
+          const response = {
+            body: emptyBody,
+            url: 'https://www.example.com/feed/?v=6cc98ba2045f',
+          }
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'http://example.com/feed?v=6cc98ba2045f': { body: emptyBody },
+              'http://example.com/feed': {
+                ...response,
+                redirects: [
+                  { url: 'http://example.com/feed', status: 301 },
+                  { url: 'https://www.example.com/feed/', status: 307 },
+                ],
+              },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should drop a query the server adds when only the build date of the empty feed differs', async () => {
+          const value = 'https://example.com/feed?v=6cc98ba2045f'
+          const expected = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?v=6cc98ba2045f': {
+                body: `
+                  <rss version="2.0">
+                    <channel>
+                      <title>Shop news</title>
+                      <lastBuildDate>Tue, 01 Dec 2026 10:00:00 GMT</lastBuildDate>
+                    </channel>
+                  </rss>
+                `,
+              },
+              'https://example.com/feed': {
+                body: `
+                  <rss version="2.0">
+                    <channel>
+                      <title>Shop news</title>
+                      <lastBuildDate>Tue, 01 Dec 2026 10:00:05 GMT</lastBuildDate>
+                    </channel>
+                  </rss>
+                `,
+                url: 'https://example.com/feed?v=6cc98ba2045f',
+                redirects: [{ url: 'https://example.com/feed', status: 307 }],
+              },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should keep a query when the URL without it redirects to it and serves an HTML page', async () => {
+          const value = 'https://example.com/feed?q=a'
+          const expected = [{ url: value, body: emptyBody }]
+          const canonicals: Array<{ url: string; body: string }> = []
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?q=a': { body: emptyBody },
+              'https://example.com/feed': {
+                body: '<!doctype html><html><body><p>Please wait.</p></body></html>',
+                url: value,
+                redirects: [{ url: 'https://example.com/feed', status: 302 }],
+              },
+            }),
+            parser: defaultParser,
+            onCanonical: ({ url, response }) => {
+              canonicals.push({ url, body: response.body })
+            },
+          })
+
+          await findCanonical(value, options)
+
+          expect(canonicals).toEqual(expected)
+        })
+
+        const addedQueryOrders: Array<string> = [
+          'https://example.com/index.php?format=feed&type=rss',
+          'https://example.com/index.php?type=rss&format=feed',
+        ]
+
+        it.each(addedQueryOrders)(
+          'should drop a query the server adds in any order from %s',
+          async (value) => {
+            const expected = 'https://example.com/index.php'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/index.php?format=feed&type=rss': { body: emptyBody },
+                'https://example.com/index.php?type=rss&format=feed': { body: emptyBody },
+                'https://example.com/index.php': {
+                  body: emptyBody,
+                  url: 'https://example.com/index.php?format=feed&type=rss',
+                  redirects: [{ url: 'https://example.com/index.php', status: 302 }],
+                },
+              }),
+              parser: defaultParser,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
+        const movedQuerySpellings: Array<string> = [
+          'https://example.com/feed',
+          'https://example.com/index.php?format=feed&type=rss',
+        ]
+
+        it.each(movedQuerySpellings)(
+          'should adopt the self URL an empty feed redirects to from %s',
+          async (value) => {
+            const expected = 'https://example.com/index.php?format=feed&type=rss'
+            const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Club news</title>
+                <atom:link rel="self" href="https://example.com/index.php?format=feed&amp;type=rss"/>
+              </channel>
+            </rss>
+          `
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/feed': {
+                  body,
+                  url: 'https://example.com/index.php?format=feed&type=rss',
+                  redirects: [{ url: 'https://example.com/feed', status: 302 }],
+                },
+                'https://example.com/index.php?format=feed&type=rss': { body },
+                'https://example.com/index.php': { body },
+              }),
+              parser: defaultParser,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
+        it('should keep a filter when the URL without it redirects to another filter', async () => {
+          const value = 'https://example.com/merge_requests.atom?state=closed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/merge_requests.atom?state=closed': { body: emptyBody },
+              'https://example.com/merge_requests.atom': {
+                body: emptyBody,
+                url: 'https://example.com/merge_requests.atom?state=opened',
+                redirects: [{ url: 'https://example.com/merge_requests.atom', status: 302 }],
+              },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should keep a filter when both URLs redirect to one shared empty feed', async () => {
+          const value = 'https://example.com/search.rss?q=physics'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search.rss?q=physics': {
+                body: emptyBody,
+                url: 'https://example.com/empty.rss',
+                redirects: [{ url: 'https://example.com/search.rss?q=physics', status: 302 }],
+              },
+              'https://example.com/search.rss': {
+                body: emptyBody,
+                url: 'https://example.com/empty.rss',
+                redirects: [{ url: 'https://example.com/search.rss', status: 302 }],
+              },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should keep a filter when an empty feed names the shared URL it redirects to', async () => {
+          const value = 'https://example.com/search.rss?q=physics'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Search results</title>
+                <atom:link rel="self" href="https://example.com/empty.rss"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/search.rss?q=physics': {
+                body,
+                url: 'https://example.com/empty.rss',
+                redirects: [{ url: 'https://example.com/search.rss?q=physics', status: 302 }],
+              },
+              'https://example.com/search.rss': { body },
+              'https://example.com/empty.rss': { body },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(value)
+        })
+
+        it('should fetch each URL once when the server adds a query to an empty feed', async () => {
+          const value = 'https://example.com/feed?v=6cc98ba2045f'
+          const expected = [value, 'https://example.com/feed']
+          const fetchedUrls: Array<string> = []
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Shop news</title>
+                <atom:link rel="self" href="https://example.com/feed?v=6cc98ba2045f"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?v=6cc98ba2045f': { body },
+              'https://example.com/feed': {
+                body,
+                url: 'https://example.com/feed?v=6cc98ba2045f',
+                redirects: [{ url: 'https://example.com/feed', status: 307 }],
+              },
+            }),
+            parser: defaultParser,
+            onFetch: ({ url }) => {
+              fetchedUrls.push(url)
+            },
+          })
+
+          await findCanonical(value, options)
+
+          expect(fetchedUrls).toEqual(expected)
+        })
+
+        it('should try a self URL with another query when cleanUrlFn rejects the URL of an empty feed', async () => {
+          const value = 'https://example.com/feed?preview=1'
+          const expected = 'https://example.com/news.rss?tag=physics'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Physics news</title>
+                <atom:link rel="self" href="https://example.com/news.rss?tag=physics"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?preview=1': { body },
+              'https://example.com/feed': { status: 404 },
+              'https://example.com/news.rss?tag=physics': { body },
+            }),
+            parser: defaultParser,
+            cleanUrlFn: (url) => {
+              return url.includes('preview=') ? '' : url
+            },
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+      })
     })
 
     describe('response comparison', () => {
@@ -6258,6 +6913,35 @@ describe('findCanonical', () => {
             },
             getSelfUrl: () => undefined,
             getSignature: () => 'Test',
+          },
+        })
+
+        await findCanonical(value, options)
+
+        expect(reports).toEqual(expected)
+      })
+
+      it('should report an error hasItems throws on the initial feed', async () => {
+        const value = 'https://example.com/feed'
+        const error = new Error('Malformed feed')
+        const expected: Array<Report> = [
+          { error, context: { phase: 'parser', url: 'https://example.com/feed' } },
+        ]
+        const reports: Array<Report> = []
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body: '<feed></feed>' },
+          }),
+          onError: (error, context) => {
+            reports.push({ error, context })
+          },
+          parser: {
+            parse: (body) => body,
+            getSelfUrl: () => undefined,
+            getSignature: () => 'Test',
+            hasItems: () => {
+              throw error
+            },
           },
         })
 
