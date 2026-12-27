@@ -17,7 +17,7 @@ npx feedcanon https://example.com/feed
 ```
 
 ```bash [yarn]
-yarn dlx feedcanon https://example.com/feed
+yarn dlx -p feedcanon -p feedsmith feedcanon https://example.com/feed
 ```
 
 ```bash [pnpm]
@@ -93,7 +93,7 @@ A request that fails without a response shows its error in place of the status. 
 
 ### JSON
 
-With `--json`, stdout gets one object instead and the summary line is left out, since the object has the totals: the input URL, the result, every request and the totals. The result is `null` when no canonical URL is found.
+With `--json`, stdout gets one object with the input URL, the result, every request and the totals. The summary line is left out. The result is `null` when no canonical URL is found.
 
 ```bash
 npx feedcanon https://example.com/feed --json
