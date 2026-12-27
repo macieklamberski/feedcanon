@@ -28,7 +28,7 @@ export const options = {
 export const help = `Usage: feedcanon <url> [options]
 
 Options:
-  --json         Print one JSON object instead of the URL and summary
+  --json         Print one JSON object with every request instead of the URL
   --verbose      Log every request to stderr, also when it is not a terminal
   --no-rewrites  Turn off the Blogger and FeedBurner rewrites
   --no-probes    Turn off the WordPress probe
@@ -163,5 +163,6 @@ export const run = async (args = process.argv.slice(2)): Promise<void> => {
     return
   }
 
-  console.log(`${result}\n${formatSummary(requests, bytes)}`)
+  console.log(result)
+  console.error(formatSummary(requests, bytes))
 }

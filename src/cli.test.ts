@@ -80,7 +80,7 @@ describe('run', () => {
       expect(process.exitCode).toBe(0)
     })
 
-    it('should print the canonical URL and a summary', async () => {
+    it('should print the canonical URL to stdout and a summary to stderr', async () => {
       const feed = createFeed('https://example.com/feed')
       const pages = {
         'https://example.com/feed?utm_source=x': feed,
@@ -90,7 +90,8 @@ describe('run', () => {
 
       await run(['https://example.com/feed?utm_source=x'])
 
-      expect(logSpy).toHaveBeenCalledWith('https://example.com/feed\n2 requests, 0.8 kB')
+      expect(logSpy.mock.calls).toEqual([['https://example.com/feed']])
+      expect(errorSpy.mock.calls).toEqual([['2 requests, 0.8 kB']])
       expect(process.exitCode).toBe(0)
     })
 
@@ -121,6 +122,7 @@ describe('run', () => {
       await run(['https://example.com/feed', '--json'])
 
       expect(JSON.parse(logSpy.mock.calls[0][0])).toEqual(expected)
+      expect(errorSpy).not.toHaveBeenCalled()
     })
 
     it('should log every request and match to stderr with --verbose', async () => {
@@ -131,6 +133,7 @@ describe('run', () => {
         'match https://example.com/feed?utm_source=x',
         'GET https://example.com/feed 404 N ms',
         'GET http://example.com/feed 404 N ms',
+        '3 requests, 0.4 kB',
       ]
 
       await run(['https://example.com/feed?utm_source=x', '--verbose'])
@@ -142,7 +145,11 @@ describe('run', () => {
       const feed = createFeed('https://example.com/feed')
       fetchSpy.mockImplementation(serve({ 'https://example.com/feed': feed }))
       process.stderr.isTTY = true
-      const expected = ['GET https://example.com/feed 200 N ms', 'match https://example.com/feed']
+      const expected = [
+        'GET https://example.com/feed 200 N ms',
+        'match https://example.com/feed',
+        '1 request, 0.4 kB',
+      ]
 
       await run(['https://example.com/feed'])
 
@@ -155,7 +162,7 @@ describe('run', () => {
 
       await run(['https://example.com/feed'])
 
-      expect(errorSpy).not.toHaveBeenCalled()
+      expect(errorSpy.mock.calls).toEqual([['1 request, 0.4 kB']])
     })
 
     it('should probe the WordPress feed path by default', async () => {
@@ -168,7 +175,7 @@ describe('run', () => {
 
       await run(['https://example.com/?feed=rss2'])
 
-      expect(logSpy).toHaveBeenCalledWith('https://example.com/feed\n2 requests, 0.8 kB')
+      expect(logSpy).toHaveBeenCalledWith('https://example.com/feed')
     })
 
     it('should skip the WordPress probe with --no-probes', async () => {
@@ -181,7 +188,7 @@ describe('run', () => {
 
       await run(['https://example.com/?feed=rss2', '--no-probes'])
 
-      expect(logSpy).toHaveBeenCalledWith('https://example.com/?feed=rss2\n2 requests, 0.4 kB')
+      expect(logSpy).toHaveBeenCalledWith('https://example.com/?feed=rss2')
     })
 
     it('should rewrite a FeedBurner alias host by default', async () => {
@@ -190,7 +197,7 @@ describe('run', () => {
 
       await run(['https://feeds2.feedburner.com/example'])
 
-      expect(logSpy).toHaveBeenCalledWith('https://feeds.feedburner.com/example\n1 request, 0.4 kB')
+      expect(logSpy).toHaveBeenCalledWith('https://feeds.feedburner.com/example')
     })
 
     it('should skip the rewrites with --no-rewrites', async () => {

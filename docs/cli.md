@@ -42,7 +42,7 @@ The command takes one URL. To check several feeds, call it once for each.
 
 | Flag | Description |
 |------|-------------|
-| `--json` | Print one JSON object instead of the URL and summary |
+| `--json` | Print one JSON object with every request instead of the URL |
 | `--verbose` | Log every request to stderr, also when it is not a terminal |
 | `--no-rewrites` | Turn off the Blogger and FeedBurner rewrites |
 | `--no-probes` | Turn off the WordPress probe |
@@ -55,27 +55,28 @@ The CLI turns on [`bloggerRewrite`](/guides/customization/url-rewrites#blogger-b
 To get the result `findCanonical` gives with its defaults, pass both flags:
 
 ```bash
-npx feedcanon https://example.com/?feed=rss2 --no-rewrites --no-probes
+npx feedcanon 'https://example.com/?feed=rss2' --no-rewrites --no-probes
 ```
 
 ## Output
 
-Stdout gets the canonical URL, then a summary line with the number of requests and the size of the downloaded responses:
+Stdout gets the canonical URL and nothing else:
 
 ```bash
-npx feedcanon https://example.com/?feed=rss2
+npx feedcanon 'https://example.com/?feed=rss2'
 
 # https://example.com/feed
-# 2 requests, 48.3 kB
 ```
 
-To use the URL alone in a script, take the first line:
+That makes it safe to capture in a script:
 
 ```bash
-url=$(npx feedcanon https://example.com/?feed=rss2 | head -1)
+url=$(npx feedcanon 'https://example.com/?feed=rss2')
 ```
 
-When no canonical URL is found, stdout stays empty and the message and summary go to stderr.
+A summary line with the number of requests and the size of the downloaded responses, such as `2 requests, 48.3 kB`, goes to stderr.
+
+When no canonical URL is found, stdout stays empty and stderr gets a message before the summary.
 
 ### Request Log
 
@@ -92,7 +93,7 @@ A request that fails without a response shows its error in place of the status. 
 
 ### JSON
 
-With `--json`, stdout gets one object instead: the input URL, the result, every request and the totals. The result is `null` when no canonical URL is found.
+With `--json`, stdout gets one object instead and the summary line is left out, since the object has the totals: the input URL, the result, every request and the totals. The result is `null` when no canonical URL is found.
 
 ```bash
 npx feedcanon https://example.com/feed --json
