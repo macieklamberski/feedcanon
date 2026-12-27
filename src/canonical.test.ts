@@ -2395,6 +2395,48 @@ describe('findCanonical', () => {
         })
       })
 
+      describe('http redirecting temporarily to https www with a trailing slash', () => {
+        const entryUrls: Array<string> = [
+          'http://example.com/feed',
+          'http://www.example.com/feed',
+          'http://www.example.com/feed/',
+          'https://www.example.com/feed',
+          'https://www.example.com/feed/',
+        ]
+
+        it.each(entryUrls)(
+          'should resolve %s to the https www URL with no slash',
+          async (value) => {
+            const expected = 'https://www.example.com/feed'
+            const url = 'https://www.example.com/feed/'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'http://example.com/feed': {
+                  body,
+                  url,
+                  redirects: [{ url: 'http://example.com/feed', status: 302 }],
+                },
+                'http://www.example.com/feed': {
+                  body,
+                  url,
+                  redirects: [{ url: 'http://www.example.com/feed', status: 302 }],
+                },
+                'http://www.example.com/feed/': {
+                  body,
+                  url,
+                  redirects: [{ url: 'http://www.example.com/feed/', status: 302 }],
+                },
+                'https://www.example.com/feed': { body },
+                'https://www.example.com/feed/': { body },
+              }),
+              parser: createMockParser(undefined),
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+      })
+
       describe('http serving the feed and https redirecting to www', () => {
         const entryUrls: Array<string> = [
           'http://example.com/feed',

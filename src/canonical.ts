@@ -1264,6 +1264,19 @@ const resolveCanonical = async (
 
           const httpsFinalResult = await testHttpsUrl(url)
 
+          if (
+            httpsFinalResult &&
+            isNullish(httpsFinalResult.data) &&
+            isSearchable(httpsFinalResult)
+          ) {
+            // A cleaner form of the end URL wins unless it ends on http.
+            const cleanerResult = await searchFrom(httpsFinalResult)
+
+            if (isPresent(cleanerResult.data) || !isServedOverHttp(cleanerResult.response.url)) {
+              return cleanerResult
+            }
+          }
+
           if (httpsFinalResult) {
             return httpsFinalResult
           }
