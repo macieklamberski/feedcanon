@@ -66,6 +66,29 @@ describe('bloggerRewrite', () => {
 
       expect(bloggerRewrite.rewrite(value).href).toBe(expected)
     })
+
+    it('should drop alt=json', () => {
+      const value = new URL(
+        'https://example.blogspot.com/feeds/posts/default?alt=json&max-results=10',
+      )
+      const expected = 'https://example.blogspot.com/feeds/posts/default?max-results=10'
+
+      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
+    })
+
+    it('should drop an alt without a value', () => {
+      const value = new URL('https://example.blogspot.com/feeds/posts/default?alt')
+      const expected = 'https://example.blogspot.com/feeds/posts/default'
+
+      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
+    })
+
+    it('should drop an empty alt', () => {
+      const value = new URL('https://example.blogspot.com/feeds/posts/default?alt=')
+      const expected = 'https://example.blogspot.com/feeds/posts/default'
+
+      expect(bloggerRewrite.rewrite(value).href).toBe(expected)
+    })
   })
 
   describe('normalization', () => {
