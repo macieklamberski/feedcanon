@@ -7,7 +7,7 @@ title: Migrate from 1.x to 2.x
 This guide covers all breaking changes when upgrading from Feedcanon 1.x to 2.x. Each breaking change is detailed with specific upgrade steps and examples.
 
 > [!IMPORTANT]
-> Version 2.x no longer strips tracking parameters on its own. The built-in list and the `stripQueryParams` option are gone. Pass a `cleanUrlFn` instead, for example `stripTrackingParams` from [urlpurify](https://github.com/macieklamberski/urlpurify).
+> Version 2.x no longer strips tracking parameters on its own. The built-in list and the `stripQueryParams` option are gone. Pass a `cleanUrlFn` instead, for example `stripTrackingParams` from [urlpurifier](https://github.com/macieklamberski/urlpurifier).
 
 ## Installation
 
@@ -17,10 +17,10 @@ Update your package to the latest 2.x version:
 npm install feedcanon@latest
 ```
 
-If you want to keep stripping tracking parameters, also install urlpurify:
+If you want to keep stripping tracking parameters, also install urlpurifier:
 
 ```bash
-npm install urlpurify
+npm install urlpurifier
 ```
 
 ## Migration Checklist
@@ -73,7 +73,7 @@ Feedcanon 1.x installed Feedsmith 2 as its own dependency. In 2.x, Feedsmith is 
 
 In 1.x, `findCanonical` removed over 150 tracking parameters by default, and the `stripQueryParams` option replaced that list. In 2.x, both are gone. Feedcanon removes no query parameters unless you pass a `cleanUrlFn`. It receives a URL and returns the cleaned URL. Feedcanon applies it to the initial response URL, the self URL and every candidate URL before comparing them.
 
-`cleanUrlFn` is not limited to tracking parameters. It can also unwrap redirect links or apply any other rewrite. The `stripTrackingParams` and `cleanUrl` functions from urlpurify fit it directly.
+`cleanUrlFn` is not limited to tracking parameters. It can also unwrap redirect links or apply any other rewrite. The `stripTrackingParams` and `purifyUrl` functions from urlpurifier fit it directly.
 
 #### Before (1.x)
 ```typescript
@@ -97,17 +97,19 @@ const url = await findCanonical('https://example.com/feed', {
 #### After (2.x)
 ```typescript
 import { findCanonical } from 'feedcanon'
-import { defaultTrackingParams, stripTrackingParams } from 'urlpurify'
+import { knownTrackingParams, stripTrackingParams } from 'urlpurifier'
 
 // Default tracking params stripped
 const url = await findCanonical('https://example.com/feed', {
-  cleanUrlFn: stripTrackingParams,
+  cleanUrlFn: (url) => {
+    return stripTrackingParams(url, knownTrackingParams)
+  },
 })
 
 // Custom list
 const url = await findCanonical('https://example.com/feed', {
   cleanUrlFn: (url) => {
-    return stripTrackingParams(url, [...defaultTrackingParams, 'my_tracking_param'])
+    return stripTrackingParams(url, [...knownTrackingParams, 'my_tracking_param'])
   },
 })
 
@@ -116,14 +118,14 @@ const url = await findCanonical('https://example.com/feed')
 ```
 
 #### Migration Steps
-1. If you passed no `stripQueryParams`, add `cleanUrlFn: stripTrackingParams` to keep tracking parameters out of canonical URLs
+1. If you passed no `stripQueryParams`, add a `cleanUrlFn` that calls `stripTrackingParams(url, knownTrackingParams)` to keep tracking parameters out of canonical URLs. Without a list, `stripTrackingParams` keeps campaign tags such as `utm_source`, which 1.x removed
 2. If you passed a custom list, move it into a `cleanUrlFn` that calls `stripTrackingParams(url, yourList)`
 3. If you passed `stripQueryParams: []`, remove the option
-4. The urlpurify list is not identical to the 1.x list. It also matches families of parameters with patterns such as `/^utm_[a-z0-9_-]+$/`. Pass your own list if you need exact 1.x results
+4. The urlpurifier list is not identical to the 1.x list. It also matches families of parameters with patterns such as `/^utm_[a-z0-9_-]+$/`. Pass your own list if you need exact 1.x results
 
 ### `defaultStrippedParams` Removed
 
-The `defaultStrippedParams` export has been removed from both `feedcanon` and `feedcanon/defaults`. Use `defaultTrackingParams` from urlpurify instead.
+The `defaultStrippedParams` export has been removed from both `feedcanon` and `feedcanon/defaults`. Use `knownTrackingParams` from urlpurifier instead.
 
 #### Before (1.x)
 ```typescript
@@ -132,12 +134,12 @@ import { defaultStrippedParams } from 'feedcanon'
 
 #### After (2.x)
 ```typescript
-import { defaultTrackingParams } from 'urlpurify'
+import { knownTrackingParams } from 'urlpurifier'
 ```
 
 #### Migration Steps
-1. Replace `defaultStrippedParams` imports with `defaultTrackingParams` from urlpurify
-2. `defaultTrackingParams` holds both strings and regular expressions. If you need strings only, use `trackingParamsLiterals`
+1. Replace `defaultStrippedParams` imports with `knownTrackingParams` from urlpurifier
+2. `knownTrackingParams` holds strings, regular expressions and entries limited to some hosts or values. If you need strings only, use `knownTrackingParamLiterals`
 
 ### `normalizeUrl` No Longer Strips Tracking Parameters by Default
 
@@ -154,17 +156,22 @@ normalizeUrl('https://www.example.com/feed/?utm_source=x&b=2&a=1')
 #### After (2.x)
 ```typescript
 import { normalizeUrl } from 'feedcanon'
-import { stripTrackingParams } from 'urlpurify'
+import { knownTrackingParams, stripTrackingParams } from 'urlpurifier'
 
 normalizeUrl('https://www.example.com/feed/?utm_source=x&b=2&a=1')
 // 'example.com/feed?a=1&b=2&utm_source=x'
 
-normalizeUrl(stripTrackingParams('https://www.example.com/feed/?utm_source=x&b=2&a=1'))
+normalizeUrl(
+  stripTrackingParams(
+    'https://www.example.com/feed/?utm_source=x&b=2&a=1',
+    knownTrackingParams,
+  ),
+)
 // 'example.com/feed?a=1&b=2'
 ```
 
 #### Migration Steps
-1. Where you call `normalizeUrl` without options, clean the URL first with `stripTrackingParams`, or pass `stripQueryParams` with your own list
+1. Where you call `normalizeUrl` without options, clean the URL first with `stripTrackingParams(url, knownTrackingParams)`, or pass `stripQueryParams` with your own list
 2. If you spread `defaultNormalizeOptions` from `feedcanon/defaults`, note it no longer contains `stripQueryParams`
 
 ### Parsed Feed Types Follow Feedsmith 3
@@ -235,10 +242,10 @@ The `cleanUrlFn` option accepts any function that takes a URL and returns a URL.
 
 ```typescript
 import { findCanonical } from 'feedcanon'
-import { cleanUrl } from 'urlpurify'
+import { purifyUrl } from 'urlpurifier'
 
 const url = await findCanonical('https://example.com/feed', {
-  cleanUrlFn: cleanUrl,
+  cleanUrlFn: purifyUrl,
 })
 ```
 
