@@ -904,7 +904,6 @@ const resolveCanonical = async (
   // Phase 4: Apply URL probes.
   // Test alternate URL forms (e.g., WordPress query param -> path conversion).
   const probeSourceUrl = candidateSource.url
-  const probedUrls = [probeSourceUrl]
 
   const testProbeCandidate = async (candidateUrl: string): Promise<CanonicalResult | undefined> => {
     // A probe hands over a string of its own making, so it is parsed like any URL a server sent.
@@ -913,8 +912,6 @@ const resolveCanonical = async (
     if (!probeUrl) {
       return
     }
-
-    probedUrls.push(probeUrl)
 
     const response = await fetchAndCompare(probeUrl)
 
@@ -1230,25 +1227,6 @@ const resolveCanonical = async (
 
   let searchResult = await searchFrom(candidateSource)
 
-  // The winner can be a URL no probe has seen, such as the source without its www. A URL a probe
-  // made is not probed again, and an https winner is never replaced by an http URL.
-  if (isNullish(searchResult.data) && !probedUrls.includes(searchResult.url)) {
-    const winnerProbeResult = await probeFrom(searchResult.url)
-
-    if (isPresent(winnerProbeResult?.data)) {
-      return winnerProbeResult
-    }
-
-    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
-      const probedResult = await searchFrom(winnerProbeResult)
-      const isHttpsKept = isResultOverHttps(probedResult) || !isResultOverHttps(searchResult)
-
-      if (isPresent(probedResult.data) || isHttpsKept) {
-        searchResult = probedResult
-      }
-    }
-  }
-
   // A search can end on a rejected URL only when it started there. It goes on from each other URL
   // that served the feed, which the searches add to.
   for (const servedResult of servedResults) {
@@ -1265,6 +1243,23 @@ const resolveCanonical = async (
 
   if (isRejected(searchResult.url)) {
     return
+  }
+
+  // The winner can be a URL no probe has seen, such as the source without its www.
+  if (isNullish(searchResult.data) && searchResult.url !== probeSourceUrl) {
+    const winnerProbeResult = await probeFrom(searchResult.url)
+
+    if (isPresent(winnerProbeResult?.data)) {
+      return winnerProbeResult
+    }
+
+    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
+      const probedResult = await searchFrom(winnerProbeResult)
+
+      if (!isRejected(probedResult.url)) {
+        searchResult = probedResult
+      }
+    }
   }
 
   if (!searchResult.uncleanedUrl || !hasFailed(searchResult.url)) {
