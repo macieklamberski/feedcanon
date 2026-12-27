@@ -95,6 +95,10 @@ https://example.com/feed
 Use /feed as base for URL normalization
 ```
 
+::: details A second probe
+Candidate testing can end on a URL no probe has seen, such as the input URL without its `www.`. The probes then run from that URL too. A probe candidate that serves the feed becomes the new base, and candidate testing runs again from it.
+:::
+
 ### 5. URL Tiers
 
 Using the validated base URL, Feedcanon generates URL candidates by applying URL normalization tiers. Candidates are ordered from cleanest (most normalized) to least clean.
