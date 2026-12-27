@@ -27,6 +27,7 @@ export type ParserAdapter<T> = {
     resolveUrlFn?: ResolveUrlFn,
   ) => string | undefined
   getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
+  hasItems?: (parsed: T) => boolean
 }
 
 // URL rewrite for domain-specific normalization (e.g., FeedBurner domain aliasing).
