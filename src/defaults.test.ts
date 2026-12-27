@@ -446,6 +446,25 @@ describe('defaultFetch', () => {
     expect(headers).toEqual(expected)
   })
 
+  it('should follow a redirect location sent as raw UTF-8 bytes', async () => {
+    // The bytes of /अ/feed/, each read as one character.
+    mockRedirect(301, '/\u00e0\u00a4\u0085/feed/')
+    const value = 'https://example.com/feed'
+    const expected = 'https://example.com/%E0%A4%85/feed/'
+    const response = await defaultFetch(value)
+
+    expect(response.url).toBe(expected)
+  })
+
+  it('should follow a redirect location that is not UTF-8 as it was sent', async () => {
+    mockRedirect(301, '/\u00fcber/feed')
+    const value = 'https://example.com/feed'
+    const expected = 'https://example.com/%C3%BCber/feed'
+    const response = await defaultFetch(value)
+
+    expect(response.url).toBe(expected)
+  })
+
   it('should throw when a redirect leads to a non-HTTP URL', () => {
     fetchSpy.mockImplementation(
       createFetchMock(() => {

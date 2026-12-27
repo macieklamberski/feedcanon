@@ -43,6 +43,18 @@ const requestBodyHeaders = [
 ]
 const credentialHeaders = ['authorization', 'cookie', 'proxy-authorization']
 const postToGetStatuses = [301, 302]
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+
+// Fetch reads each byte of a header as one character, so a path sent as raw UTF-8 needs decoding.
+const decodeHeaderValue = (value: string): string => {
+  try {
+    const bytes = Uint8Array.from(value, (character) => character.charCodeAt(0))
+
+    return utf8Decoder.decode(bytes)
+  } catch {
+    return value
+  }
+}
 
 // findCanonical needs the status of every redirect, which fetch hides when it follows them, so
 // redirects are followed here, by the same rules fetch applies.
@@ -101,7 +113,7 @@ export const defaultFetch: FetchFn = async (url, options) => {
     await response.body?.cancel()
     // A redirect is followed only to another http or https URL, never to data: or file:.
     // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
-    const locationUrl = parseHttpUrl(location, requestUrl)
+    const locationUrl = parseHttpUrl(decodeHeaderValue(location), requestUrl)
 
     if (!locationUrl) {
       throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
