@@ -456,6 +456,22 @@ describe('defaultFetch', () => {
     expect(response.url).toBe(expected)
   })
 
+  it('should follow a redirect location the runtime already decoded', async () => {
+    const headers = new Headers()
+    // Headers takes no character above a byte, which Cloudflare Workers return.
+    headers.get = () => '/\u0905/feed/'
+    fetchSpy.mockImplementation(
+      createFetchMock((url) => {
+        return createMockResponse(url === value ? { status: 301, headers } : { url })
+      }),
+    )
+    const value = 'https://example.com/feed'
+    const expected = 'https://example.com/%E0%A4%85/feed/'
+    const response = await defaultFetch(value)
+
+    expect(response.url).toBe(expected)
+  })
+
   it('should follow a redirect location that is not UTF-8 as it was sent', async () => {
     mockRedirect(301, '/\u00fcber/feed')
     const value = 'https://example.com/feed'

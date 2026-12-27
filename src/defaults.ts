@@ -45,8 +45,15 @@ const credentialHeaders = ['authorization', 'cookie', 'proxy-authorization']
 const postToGetStatuses = [301, 302]
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
 
-// Fetch reads each byte of a header as one character, so a path sent as raw UTF-8 needs decoding.
+const beyondByteRegex = /[\u0100-\uffff]/
+
+// Node, Bun and browsers read each byte of a header as one character, so a path sent as raw UTF-8
+// needs decoding. Cloudflare Workers decode it themselves.
 const decodeHeaderValue = (value: string): string => {
+  if (beyondByteRegex.test(value)) {
+    return value
+  }
+
   try {
     const bytes = Uint8Array.from(value, (character) => character.charCodeAt(0))
 
