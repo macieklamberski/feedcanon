@@ -200,6 +200,15 @@ describe('run', () => {
       expect(logSpy).toHaveBeenCalledWith('https://feeds.feedburner.com/example')
     })
 
+    it('should rewrite a Medium user feed by default', async () => {
+      const feed = createFeed('https://medium.com/@example/feed')
+      fetchSpy.mockImplementation(serve({ 'https://medium.com/@example/feed': feed }))
+
+      await run(['https://medium.com/feed/@example'])
+
+      expect(logSpy).toHaveBeenCalledWith('https://medium.com/@example/feed')
+    })
+
     it('should skip the rewrites with --no-rewrites', async () => {
       const feed = createFeed('https://feeds2.feedburner.com/example')
       fetchSpy.mockImplementation(serve({ 'https://feeds.feedburner.com/example': feed }))

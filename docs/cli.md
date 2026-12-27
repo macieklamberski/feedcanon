@@ -44,13 +44,13 @@ The command takes one URL. To check several feeds, call it once for each.
 |------|-------------|
 | `--json` | Print one JSON object with every request instead of the URL |
 | `--verbose` | Log every request to stderr, also when it is not a terminal |
-| `--no-rewrites` | Turn off the Blogger and FeedBurner rewrites |
+| `--no-rewrites` | Turn off the Blogger, FeedBurner and Medium rewrites |
 | `--no-probes` | Turn off the WordPress probe |
 | `-h`, `--help` | Show help |
 
 ## Rewrites and Probes
 
-The CLI turns on [`bloggerRewrite`](/guides/customization/url-rewrites#blogger-blogspot), [`feedburnerRewrite`](/guides/customization/url-rewrites#feedburner) and [`wordpressProbe`](/guides/customization/url-probes#wordpress) by default. `findCanonical` turns them on only when you pass them. Someone running the CLI is usually checking a real feed and wants the URL worth storing, so the CLI includes them.
+The CLI turns on [`bloggerRewrite`](/guides/customization/url-rewrites#blogger-blogspot), [`feedburnerRewrite`](/guides/customization/url-rewrites#feedburner), [`mediumRewrite`](/guides/customization/url-rewrites#medium) and [`wordpressProbe`](/guides/customization/url-probes#wordpress) by default. `findCanonical` turns them on only when you pass them. Someone running the CLI is usually checking a real feed and wants the URL worth storing, so the CLI includes them.
 
 To get the result `findCanonical` gives with its defaults, pass both flags:
 

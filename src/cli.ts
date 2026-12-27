@@ -4,6 +4,7 @@ import { defaultFetch } from './defaults.js'
 import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'
+import { mediumRewrite } from './rewrites/medium.js'
 import type { FetchFn, FetchFnRedirect } from './types.js'
 
 type Request = {
@@ -30,7 +31,7 @@ export const help = `Usage: feedcanon <url> [options]
 Options:
   --json         Print one JSON object with every request instead of the URL
   --verbose      Log every request to stderr, also when it is not a terminal
-  --no-rewrites  Turn off the Blogger and FeedBurner rewrites
+  --no-rewrites  Turn off the Blogger, FeedBurner and Medium rewrites
   --no-probes    Turn off the WordPress probe
   -h, --help     Show help`
 
@@ -133,7 +134,9 @@ export const run = async (args = process.argv.slice(2)): Promise<void> => {
   const start = performance.now()
   const result = await findCanonical(url, {
     fetchFn,
-    rewrites: values['no-rewrites'] ? undefined : [bloggerRewrite, feedburnerRewrite],
+    rewrites: values['no-rewrites']
+      ? undefined
+      : [bloggerRewrite, feedburnerRewrite, mediumRewrite],
     probes: values['no-probes'] ? undefined : [wordpressProbe],
     onMatch: (match) => {
       log(`match ${match.url}`)
