@@ -10,6 +10,7 @@ import {
   isFunction,
   isNullish,
   isPresent,
+  isThenable,
   normalizeUrl,
   parseHttpUrl,
   parseUrl,
@@ -91,7 +92,8 @@ export function findCanonical<
 // Implementation uses 'any' for TFeed to avoid variance issues with parser default. Type safety is
 // enforced by the overload signatures above. An error thrown by repairUrlFn, resolveUrlFn or
 // cleanUrlFn goes to onError and the url goes on as it arrived. One thrown by existsFn or a
-// callback resolves to undefined and goes to onError.
+// callback resolves to undefined and goes to onError. A rejection of an async callback only goes to
+// onError.
 export async function findCanonical(
   inputUrl: string,
   // biome-ignore lint/suspicious/noExplicitAny: Necessary for function overloads.
@@ -115,9 +117,30 @@ export async function findCanonical(
   // Set when existsFn or a callback throws, so the catch below reports where the error came from.
   let errorContext: ErrorContext | undefined
 
-  const runCallback = (phase: ErrorContext['phase'], url: string, callback: () => void): void => {
+  const reportRejection = async (
+    phase: ErrorContext['phase'],
+    url: string,
+    promise: PromiseLike<unknown>,
+  ): Promise<void> => {
     try {
-      callback()
+      await promise
+    } catch (error) {
+      callQuietly(options?.onError, error, { phase, url })
+    }
+  }
+
+  const runCallback = (
+    phase: ErrorContext['phase'],
+    url: string,
+    callback: () => unknown,
+  ): void => {
+    try {
+      const returned = callback()
+
+      // An async callback is not awaited, so its rejection is reported and stops nothing.
+      if (isThenable(returned)) {
+        void reportRejection(phase, url, returned)
+      }
     } catch (error) {
       errorContext = { phase, url }
       throw error
