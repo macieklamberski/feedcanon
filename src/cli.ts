@@ -1,6 +1,6 @@
 import { type ParseArgsConfig, parseArgs } from 'node:util'
+import { findCanonical } from './canonical.js'
 import { defaultFetch } from './defaults.js'
-import { findCanonical } from './index.js'
 import { wordpressProbe } from './probes/wordpress.js'
 import { bloggerRewrite } from './rewrites/blogger.js'
 import { feedburnerRewrite } from './rewrites/feedburner.js'

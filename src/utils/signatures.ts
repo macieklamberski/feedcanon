@@ -1,99 +1,4 @@
-import LinkHeader from 'http-link-header'
-import type { MaybePromise } from 'trousse'
-import { addMissingScheme, decodePercent, isAnyOf, parseUrl, stripWww, trimString } from 'trousse'
-import type { Probe, Rewrite } from './types.js'
-
-export const applyRewrites = (url: string, rewrites: Array<Rewrite>): string => {
-  let parsed = parseUrl(url)
-
-  if (!parsed) {
-    return url
-  }
-
-  try {
-    for (const rewrite of rewrites) {
-      if (rewrite.match(parsed)) {
-        parsed = rewrite.rewrite(parsed)
-        break
-      }
-    }
-
-    return parsed.href
-  } catch {
-    return url
-  }
-}
-
-// Apply URL probes, testing each candidate via callback.
-// Returns what the callback returned for the first working candidate, or undefined if none work.
-export const applyProbes = async <T>(
-  url: string,
-  probes: Array<Probe>,
-  testCandidate: (url: string) => MaybePromise<T | undefined>,
-): Promise<T | undefined> => {
-  const parsed = parseUrl(url)
-  let candidates: Array<string>
-
-  if (!parsed) {
-    return
-  }
-
-  // Only probe errors are swallowed. Errors from testCandidate carry the caller's callbacks.
-  try {
-    // First matching probe wins.
-    const probe = probes.find((probe) => probe.match(parsed))
-    candidates = probe ? probe.getCandidates(parsed) : []
-  } catch {
-    return
-  }
-
-  for (const candidate of candidates) {
-    const result = await testCandidate(candidate)
-
-    if (result) {
-      return result
-    }
-  }
-}
-
-// A registered relation name equals its IANA IRI form (RFC 4287 §4.2.7.2) and compares
-// case-insensitively (RFC 8288 §2.1.1).
-export const isRelation = (rel: string, name: string): boolean => {
-  return isAnyOf(rel, name) || rel === `http://www.iana.org/assignments/relation/${name}`
-}
-
-const whitespaceRunRegex = /\s{2,}/g
-
-// The target of the first link in a Link header whose rel includes "self".
-// See: https://www.rfc-editor.org/rfc/rfc8288#section-3.
-export const getLinkHeaderSelfUrl = (header: string | null): string | undefined => {
-  if (!header) {
-    return
-  }
-
-  try {
-    // The package trims in quadratic time, so a long run of whitespace is collapsed first.
-    const collapsedHeader = header.replace(whitespaceRunRegex, ' ')
-
-    for (const ref of LinkHeader.parse(collapsedHeader).refs) {
-      const target = trimString(ref.uri)
-
-      // An empty reference names the response URL itself, which is already matched.
-      if (!target) {
-        continue
-      }
-
-      // A link without a rel parameter has none, whatever the package's types say.
-      if (!ref.rel) {
-        continue
-      }
-
-      if (isRelation(ref.rel, 'self')) {
-        return target
-      }
-    }
-  } catch {}
-}
+import { addMissingScheme, decodePercent, parseUrl, stripWww } from 'trousse'
 
 export const createSignature = (
   object: object,
@@ -111,9 +16,9 @@ export const createSignature = (
   })
 }
 
-// Static, so no ReDoS risk. A URL token runs to the next quote, whitespace, angle bracket, backslash
-// or `}`. A `//` after a word character is a doubled slash in a path, and after a colon another
-// scheme, so neither starts a protocol-relative URL.
+// Static, so no ReDoS risk. A URL token runs to the next quote, whitespace, angle bracket,
+// backslash or `}`. A `//` after a word character is a doubled slash in a path, and after a colon
+// another scheme, so neither starts a protocol-relative URL.
 const urlSchemeRegex = /(?:https?:|(?<![\w:]))\/\//gi
 const urlDelimiterRegex = /[\s"'<>\\}]/g
 // The authority runs to the first `/`, `?` or `#`, and the match keeps that character so the parser
@@ -134,6 +39,7 @@ const decodeEncodedUrls = (text: string): string => {
 }
 
 const neutralizeHost = (url: string): string | undefined => {
+  // biome-ignore lint/plugin/noUrlHookBypass: Reads the host of a response url, the site link or an item url only to compare signatures.
   const host = parseUrl(addMissingScheme(url))?.host
 
   if (!host) {
@@ -180,12 +86,12 @@ export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = f
       continue
     }
 
-    // Find the next delimiter with one regex search instead of a per-character test.
     urlDelimiterRegex.lastIndex = start
 
     const delimiterMatch = urlDelimiterRegex.exec(decodedText)
     const end = delimiterMatch ? delimiterMatch.index : decodedText.length
 
+    // biome-ignore lint/plugin/noUrlHookBypass: Reads a feed body url only to compare signatures.
     const parsed = parseUrl(addMissingScheme(decodedText.slice(start, end)))
 
     if (!parsed) {

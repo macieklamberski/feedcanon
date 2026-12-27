@@ -1,26 +1,32 @@
-import { isHostOf, isSubdomainOf, normalizeUrl, parseUrl } from 'trousse'
+import { isAnyOf, normalizeUrl, parseBuiltUrl, type QueryParamPredicate, toBuiltUrl } from 'trousse'
 import { blogger, blogspot, getMainFeedUrl, getMainSiteUrl } from 'urlatlas'
 import type { Rewrite } from '../types.js'
 
 const platforms = [blogger, blogspot]
 
+// Blogger answers alt=json with JSON and an empty alt with a 400, never with a feed.
+const isFeedlessAlt: QueryParamPredicate = (name, value) => {
+  return name === 'alt' && (!value || isAnyOf(value, 'json'))
+}
+
 const cleanUrl = (url: URL): URL => {
   const normalized = normalizeUrl(url.href, {
     stripTrailingSlash: true,
     collapseSlashes: true,
-    stripHash: true,
+    stripFragment: true,
     normalizeEncoding: true,
     normalizeUnicode: true,
     stripEmptyQuery: true,
+    stripQueryParams: isFeedlessAlt,
     sortQueryParams: true,
   })
 
-  return parseUrl(normalized) ?? url
+  return parseBuiltUrl(toBuiltUrl(normalized)) ?? url
 }
 
 export const bloggerRewrite: Rewrite = {
   match: (url) => {
-    return isHostOf(url, blogger.hosts.exact) || isSubdomainOf(url, blogspot.hosts.tenant)
+    return blogger.isOwnHost(url.href) || blogspot.isOwnHost(url.href)
   },
 
   rewrite: (url) => {
@@ -28,10 +34,12 @@ export const bloggerRewrite: Rewrite = {
     // The feeds, their legacy paths and their parameters come from urlatlas's rows, as do the
     // host and scheme of any page. A URL is tried as given first, then cleaned, since a row can
     // write what cleaning removes.
-    const mainUrl = parseUrl(
-      getMainFeedUrl(url.href, platforms) ??
-        getMainFeedUrl(cleanedUrl.href, platforms) ??
-        getMainSiteUrl(cleanedUrl.href, platforms),
+    const mainUrl = parseBuiltUrl(
+      toBuiltUrl(
+        getMainFeedUrl(url.href, platforms) ??
+          getMainFeedUrl(cleanedUrl.href, platforms) ??
+          getMainSiteUrl(cleanedUrl.href, platforms),
+      ),
     )
 
     if (!mainUrl) {

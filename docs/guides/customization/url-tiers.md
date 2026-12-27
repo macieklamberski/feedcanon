@@ -19,7 +19,7 @@ In addition to the structural tiers, you can plug extra cleaning into the `clean
 
 ## Normalization Options
 
-Each tier accepts all of trousse's `NormalizeOptions` except `stripQueryParams`. The [trousse README](https://github.com/macieklamberski/trousse/blob/main/README.md#normalizeurl) lists every option and what it does. Tier options are not merged with any defaults: an option left out of a tier is off. The table shows the values the default Tier 2 uses, as a reference point:
+Each tier accepts all of trousse's `NormalizeOptions` except `stripQueryParams`, `stripRootSlash` and `normalizeUnicode`, which have no effect on a parsed candidate. The [trousse README](https://github.com/macieklamberski/trousse/blob/main/README.md#normalizeurl) lists every option and what it does. Tier options are not merged with any defaults: an option left out of a tier is off. The table shows the values the default Tier 2 uses, as a reference point:
 
 | Option | Default Tier 2 |
 |--------|----------------|
@@ -29,7 +29,7 @@ Each tier accepts all of trousse's `NormalizeOptions` except `stripQueryParams`.
 | `stripHostTrailingDot` | `true` |
 | `stripTrailingSlash` | `true` |
 | `collapseSlashes` | `true` |
-| `stripHash` | `true` |
+| `stripFragment` | `true` |
 | `sortQueryParams` | `true` |
 | `stripQuery` | `false` |
 | `stripEmptyQuery` | `true` |
@@ -48,7 +48,7 @@ Use a single tier with minimal normalization:
 import { findCanonical } from 'feedcanon'
 
 const url = await findCanonical('https://example.com/feed', {
-  tiers: [{}], // No URL transformations
+  tiers: [{}], // Tries the URL in lowercase, then as it is
 })
 ```
 
@@ -65,7 +65,7 @@ const url = await findCanonical('https://example.com/feed', {
       stripWww: true,
       stripTrailingSlash: true,
       collapseSlashes: true,
-      stripHash: true,
+      stripFragment: true,
       stripQuery: true,
       normalizeEncoding: true,
     },
@@ -89,6 +89,8 @@ const url = await findCanonical('https://example.com/feed', {
   ],
 })
 ```
+
+A `cleanUrlFn` that returns a blank string rejects the URL. Feedcanon treats it as a URL that doesn't serve the feed: it is never returned, and another URL that served the feed is used. When every URL that served it is rejected, `findCanonical` returns `undefined`.
 
 A `cleanUrlFn` that only edits the query is trusted: Feedcanon uses its result without fetching it, so it should remove only params that do not change which feed the URL serves. The exception is a result that already failed earlier in the call, or that fails when the feed's self URL, a probe or a later candidate names it, which is not used. A result with a different host or path, such as an unwrapped redirect link, is a URL nobody fetched yet. Feedcanon uses it only when it serves the same feed, which costs one extra request, even when `existsFn` already knows it. Otherwise it keeps the URL the response came from. When the result redirects permanently, the redirect target is used, and `cleanUrlFn` runs on it once more: a query-only edit is applied, any other result is ignored. A verified result `existsFn` knows, under either protocol, ends the search like any other `existsFn` match.
 
