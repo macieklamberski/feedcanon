@@ -142,7 +142,8 @@ const site: fc.Arbitrary<Site> = fc.record({
       'feeds.example.org': permanentAnswers,
     }),
     composePart(['lower'], { upper: answers }),
-    // No default tier drops www. and keeps the trailing slash, so /feed always leads to the feed.
+    // Left out: a site where /feed answers 404 and both hosts serve /feed/. No default tier drops
+    // www. and keeps the trailing slash, so its feed stays on two URLs. Here /feed never is a 404.
     composePart(paths, {
       '/feed': answers.filter((answer) => answer !== 'missing'),
       '/feed/': answers,
