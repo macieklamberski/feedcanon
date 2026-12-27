@@ -1298,7 +1298,7 @@ const resolveCanonical = async (
             isNullish(httpsFinalResult.data) &&
             isSearchable(httpsFinalResult)
           ) {
-            // A cleaner form of the end URL wins unless it ends on http.
+            // The first cleaner form that serves the feed wins, unless that one ends on http.
             const cleanerResult = await searchFrom(httpsFinalResult)
 
             if (isPresent(cleanerResult.data) || isResultOverHttps(cleanerResult)) {
