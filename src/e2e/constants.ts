@@ -1,6 +1,6 @@
 import type * as fc from 'fast-check'
 
-// Raise for a longer run, as `PROPERTY_RUNS=3000 bun test src/e2e`.
+// Raise for a longer run, as `PROPERTY_RUNS=3000 bun test src/e2e --timeout 1200000`.
 // biome-ignore lint/style/noProcessEnv: The run count is one of the two settings of the random tests.
 const numRuns = Number(process.env.PROPERTY_RUNS ?? 300)
 
