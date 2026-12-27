@@ -56,7 +56,7 @@ getCandidates: (url) => {
 4. First candidate returning equivalent content becomes the new base URL
 5. If no candidates work, the original URL is kept
 
-Only the first probe that matches a URL is used. If the search ends on a URL no probe has seen, the probes run once more, from that URL.
+Only the first probe that matches a URL is used. If the search ends on a URL no probe has seen and `existsFn` does not know, the probes run once more, from that URL.
 
 ## Built-in
 
