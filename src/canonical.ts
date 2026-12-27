@@ -547,6 +547,14 @@ const resolveCanonical = async (
     return parseHttpUrl(url)?.protocol === 'http:'
   }
 
+  // A cleaned URL can carry the response of the URL it was cleaned from. Its own response, when
+  // the call has one, is the one that says how it is served.
+  const isResultOverHttps = (result: CanonicalResult): boolean => {
+    const response = comparedResponses.get(result.url) ?? result.response
+
+    return !isServedOverHttp(result.url) && !isServedOverHttp(response.url)
+  }
+
   // Its final URL, or the URL before its first temporary redirect, since a client keeps using the
   // URI it requested through a 302, 303 or 307.
   // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
@@ -979,6 +987,7 @@ const resolveCanonical = async (
   // Phase 4: Apply URL probes.
   // Test alternate URL forms (e.g., WordPress query param -> path conversion).
   const probeSourceUrl = candidateSource.url
+  const probedUrls = [probeSourceUrl]
 
   const testProbeCandidate = async (candidateUrl: string): Promise<CanonicalResult | undefined> => {
     // A probe hands over a string of its own making, so it is parsed like any URL a server sent.
@@ -987,6 +996,8 @@ const resolveCanonical = async (
     if (!probeUrl) {
       return
     }
+
+    probedUrls.push(probeUrl)
 
     const response = await fetchAndCompare(probeUrl)
 
@@ -1200,19 +1211,6 @@ const resolveCanonical = async (
       }
     }
 
-    // The winner can be a URL no probe has seen, such as the source without its www.
-    if (winningUrl !== probeSourceUrl) {
-      const winnerProbeResult = await probeFrom(winningUrl)
-
-      if (isPresent(winnerProbeResult?.data)) {
-        return winnerProbeResult
-      }
-
-      if (winnerProbeResult && isSearchable(winnerProbeResult)) {
-        return searchFrom(winnerProbeResult)
-      }
-    }
-
     // Phase 7: HTTPS Upgrade on winning URL.
     if (!winningUrl.startsWith('http://')) {
       return winningResult
@@ -1238,15 +1236,9 @@ const resolveCanonical = async (
         return result
       }
 
-      // A cleaned URL can carry the response of the URL it was cleaned from. Its own response,
-      // when the call has one, is the one that says how it is served.
-      const response = comparedResponses.get(result.url) ?? result.response
-
-      if (isServedOverHttp(result.url) || isServedOverHttp(response.url)) {
-        return
+      if (isResultOverHttps(result)) {
+        return result
       }
-
-      return result
     }
 
     const httpsUrl = upgradeScheme(winningUrl)
@@ -1289,7 +1281,7 @@ const resolveCanonical = async (
             // A cleaner form of the end URL wins unless it ends on http.
             const cleanerResult = await searchFrom(httpsFinalResult)
 
-            if (isPresent(cleanerResult.data) || !isServedOverHttp(cleanerResult.response.url)) {
+            if (isPresent(cleanerResult.data) || isResultOverHttps(cleanerResult)) {
               return cleanerResult
             }
           }
@@ -1325,6 +1317,25 @@ const resolveCanonical = async (
   }
 
   let searchResult = await searchFrom(candidateSource)
+
+  // The winner can be a URL no probe has seen, such as the source without its www. A URL a probe
+  // made is not probed again, and an https winner is never replaced by an http URL.
+  if (isNullish(searchResult.data) && !probedUrls.includes(searchResult.url)) {
+    const winnerProbeResult = await probeFrom(searchResult.url)
+
+    if (isPresent(winnerProbeResult?.data)) {
+      return winnerProbeResult
+    }
+
+    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
+      const probedResult = await searchFrom(winnerProbeResult)
+      const isHttpsKept = isResultOverHttps(probedResult) || !isResultOverHttps(searchResult)
+
+      if (isPresent(probedResult.data) || isHttpsKept) {
+        searchResult = probedResult
+      }
+    }
+  }
 
   // A search can end on a rejected URL only when it started there. It goes on from each other URL
   // that served the feed, which the searches add to.

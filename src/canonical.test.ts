@@ -1098,6 +1098,32 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(value)
       })
 
+      it('should return the HTTPS URL an HTTP winner ends on when its cleaner form moved to HTTP', async () => {
+        const value = 'http://example.org/feed'
+        const expected = 'https://www.example.com/feed/'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.org/feed': {
+              body: '<feed></feed>',
+              url: 'https://www.example.com/feed/',
+              redirects: [{ url: 'http://example.org/feed', status: 302 }],
+            },
+            'https://www.example.com/feed/': { body: '<feed></feed>' },
+            'https://www.example.com/feed': {
+              body: '<feed></feed>',
+              url: 'https://cdn.example.com/feed?token=1',
+              redirects: [
+                { url: 'https://www.example.com/feed', status: 301 },
+                { url: 'http://www.example.com/feed', status: 302 },
+              ],
+            },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should return the HTTPS form of the URL an HTTPS input URL redirects to temporarily over HTTP', async () => {
         const value = 'https://example.com/feed/'
         const expected = 'https://feeds.example.org/blog'
@@ -11307,6 +11333,52 @@ describe('findCanonical', () => {
         }),
         parser: createMockParser(undefined),
         probes: [createProbe('feed', '/feed')],
+      })
+
+      expect(await findCanonical(value, options)).toBe(expected)
+    })
+
+    it('should keep an HTTPS winner when its probe candidate redirects permanently to HTTP', async () => {
+      const value = 'https://www.example.com/?feed=rss2'
+      const expected = 'https://example.com/?feed=rss2'
+      const options = toOptions({
+        fetchFn: createMockFetch({
+          'https://www.example.com/?feed=rss2': { body: '<feed></feed>' },
+          'https://www.example.com/feed': { status: 404 },
+          'https://www.example.com/feed/': { status: 404 },
+          'https://example.com/?feed=rss2': { body: '<feed></feed>' },
+          'https://example.com/feed': {
+            body: '<feed></feed>',
+            url: 'http://example.com/feed',
+            redirects: [{ url: 'https://example.com/feed', status: 301 }],
+          },
+          'http://example.com/feed': { body: '<feed></feed>' },
+        }),
+        probes: [wordpressProbe],
+        parser: createMockParser(undefined),
+      })
+
+      expect(await findCanonical(value, options)).toBe(expected)
+    })
+
+    it('should not probe a URL a probe made', async () => {
+      const value = 'https://example.com/rss.xml'
+      const expected = 'https://example.com/feed.xml'
+      const swappingProbe: Probe = {
+        match: () => true,
+        getCandidates: (url) => {
+          const path = url.pathname === '/rss.xml' ? '/feed.xml' : '/rss.xml'
+
+          return [`${url.origin}${path}`]
+        },
+      }
+      const options = toOptions({
+        fetchFn: createMockFetch({
+          'https://example.com/rss.xml': { body: '<feed></feed>' },
+          'https://example.com/feed.xml': { body: '<feed></feed>' },
+        }),
+        probes: [swappingProbe],
+        parser: createMockParser(undefined),
       })
 
       expect(await findCanonical(value, options)).toBe(expected)

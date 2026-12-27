@@ -96,7 +96,7 @@ Use /feed as base for URL normalization
 ```
 
 ::: details A second probe
-Candidate testing can end on a URL no probe has seen, such as the input URL without its `www.`. The probes then run from that URL too. A probe candidate that serves the feed becomes the new base, and candidate testing runs again from it.
+The search can end on a URL no probe has seen, such as the input URL without its `www.`. The probes then run once more, from that URL. A probe candidate that serves the feed becomes the new base, and the search runs again from it. An HTTPS result is never replaced by an HTTP one this way, unless `existsFn` knows the HTTP URL.
 :::
 
 ### 5. URL Tiers
