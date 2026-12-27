@@ -1342,11 +1342,7 @@ const resolveCanonical = async (
     }
 
     if (winnerProbeResult && isSearchable(winnerProbeResult)) {
-      const probedResult = await searchFrom(winnerProbeResult)
-
-      if (!isRejected(probedResult.url)) {
-        searchResult = probedResult
-      }
+      searchResult = await searchFrom(winnerProbeResult)
     }
   }
 

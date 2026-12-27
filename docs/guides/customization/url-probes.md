@@ -56,7 +56,7 @@ getCandidates: (url) => {
 4. First candidate returning equivalent content becomes the new base URL
 5. If no candidates work, the original URL is kept
 
-Only the first matching probe is used. Subsequent probes are skipped.
+Only the first probe that matches a URL is used. If the search ends on a URL no probe has seen, the probes run once more, from that URL.
 
 ## Built-in
 
@@ -125,7 +125,7 @@ const url = await findCanonical('https://example.com/feed.rss', {
 
 ### Combining Probes
 
-Use multiple probes together. The first matching probe is used:
+Use multiple probes together. The first probe that matches a URL is used:
 
 ```typescript
 import { findCanonical, wordpressProbe } from 'feedcanon'
