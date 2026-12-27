@@ -912,9 +912,13 @@ const resolveCanonical = async (
     }
   }
 
-  const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
-    callQuietly(onError, error, { phase: 'probe', url: probeSourceUrl })
-  })
+  const probeFrom = (url: string): Promise<CanonicalResult | undefined> => {
+    return applyProbes(url, probes, testProbeCandidate, (error) => {
+      callQuietly(onError, error, { phase: 'probe', url })
+    })
+  }
+
+  const probeResult = await probeFrom(probeSourceUrl)
 
   if (isPresent(probeResult?.data)) {
     return probeResult
@@ -1105,6 +1109,19 @@ const resolveCanonical = async (
         }
 
         return existingUrl
+      }
+    }
+
+    // The winner can be a URL no probe has seen, such as the source without its www.
+    if (winningUrl !== probeSourceUrl) {
+      const winnerProbeResult = await probeFrom(winningUrl)
+
+      if (isPresent(winnerProbeResult?.data)) {
+        return winnerProbeResult
+      }
+
+      if (winnerProbeResult && isSearchable(winnerProbeResult)) {
+        return searchFrom(winnerProbeResult)
       }
     }
 
