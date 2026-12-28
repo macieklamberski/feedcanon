@@ -7,9 +7,8 @@ import {
   getOrigin,
   isRelation,
   type NormalizeOptions,
-  parseHttpUrl,
+  parseLocation,
   t,
-  toPercentEscape,
 } from 'trousse'
 import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
@@ -44,9 +43,6 @@ const requestBodyHeaders = [
 ]
 const credentialHeaders = ['authorization', 'cookie', 'proxy-authorization']
 const postToGetStatuses = [301, 302]
-
-// Each of these characters is one raw byte of the header.
-const rawByteRegex = /[\x80-\xff]/g
 
 // findCanonical needs the status of every redirect, which fetch hides when it follows them, so
 // redirects are followed here, by the same rules fetch applies.
@@ -104,8 +100,7 @@ export const defaultFetch: FetchFn = async (url, options) => {
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
     // A redirect is followed only to another http or https URL, never to data: or file:.
-    // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
-    const locationUrl = parseHttpUrl(location.replace(rawByteRegex, toPercentEscape), requestUrl)
+    const locationUrl = parseLocation(location, requestUrl)
 
     if (!locationUrl) {
       throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
