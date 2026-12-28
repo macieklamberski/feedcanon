@@ -92,6 +92,20 @@ describe('getLinkHeaderSelfUrl', () => {
     expect(getLinkHeaderSelfUrl(value)).toBe(expected)
   })
 
+  it('should return self link when its rel has only a closing quote', () => {
+    const value = '<https://example.com/feed.xml>; rel=self"'
+    const expected = 'https://example.com/feed.xml'
+
+    expect(getLinkHeaderSelfUrl(value)).toBe(expected)
+  })
+
+  it('should return the link beside the rel when the comma between two links is missing', () => {
+    const value = '<https://hub.example.com/> <https://example.com/feed.xml>; rel="self"'
+    const expected = 'https://example.com/feed.xml'
+
+    expect(getLinkHeaderSelfUrl(value)).toBe(expected)
+  })
+
   it('should skip self link with empty target', () => {
     const value = '<>; rel="self", <https://example.com/feed.xml>; rel="self"'
     const expected = 'https://example.com/feed.xml'
