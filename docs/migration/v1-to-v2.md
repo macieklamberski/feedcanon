@@ -7,7 +7,7 @@ title: Migrate from 1.x to 2.x
 This guide covers all breaking changes when upgrading from Feedcanon 1.x to 2.x. Each breaking change is detailed with specific upgrade steps and examples.
 
 > [!IMPORTANT]
-> Version 2.x no longer strips tracking parameters on its own. The built-in list and the `stripQueryParams` option are gone. Pass a `cleanUrlFn` instead, for example `stripTrackingParams` from [urlpurifier](https://github.com/macieklamberski/urlpurifier).
+> Version 2.x no longer strips tracking parameters on its own. The built-in list and the `stripQueryParams` option are gone. Pass a `cleanUrlFn` instead, for example `(url) => stripTrackingParams(url, knownTrackingParams)` with both names from [urlpurifier](https://github.com/macieklamberski/urlpurifier).
 
 ## Installation
 
@@ -248,6 +248,8 @@ const url = await findCanonical('https://example.com/feed', {
   cleanUrlFn: purifyUrl,
 })
 ```
+
+`purifyUrl` keeps campaign tags such as `utm_source`. To remove them too, call `purifyUrl(url, { trackingParams: knownTrackingParams })`.
 
 See [URL Tiers](/guides/customization/url-tiers#strip-tracking-params) for more details.
 
