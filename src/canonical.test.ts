@@ -30,7 +30,7 @@ const refuseBlockedUrl: ResolveUrlFn = (url, baseUrl) => {
   return resolvedUrl?.includes('blocked.example.com') ? undefined : resolvedUrl
 }
 
-// Stand-in for an injected cleaner (e.g. urlpurify): removes doing_wp_cron.
+// Stand-in for an injected cleaner (e.g. urlpurifier): removes doing_wp_cron.
 const stripWpCron = (url: string): string => {
   const parsed = new URL(url)
   parsed.searchParams.delete('doing_wp_cron')
