@@ -446,6 +446,41 @@ describe('defaultFetch', () => {
     expect(headers).toEqual(expected)
   })
 
+  it('should follow a redirect location sent as raw UTF-8 bytes', async () => {
+    // The bytes of /अ/feed/, each read as one character.
+    mockRedirect(301, '/\u00e0\u00a4\u0085/feed/')
+    const value = 'https://example.com/feed'
+    const expected = 'https://example.com/%E0%A4%85/feed/'
+    const response = await defaultFetch(value)
+
+    expect(response.url).toBe(expected)
+  })
+
+  it('should follow a redirect location the runtime already decoded', async () => {
+    const headers = new Headers()
+    // Headers takes no character above a byte, which Cloudflare Workers return.
+    headers.get = () => '/\u0905/feed/'
+    fetchSpy.mockImplementation(
+      createFetchMock((url) => {
+        return createMockResponse(url === value ? { status: 301, headers } : { url })
+      }),
+    )
+    const value = 'https://example.com/feed'
+    const expected = 'https://example.com/%E0%A4%85/feed/'
+    const response = await defaultFetch(value)
+
+    expect(response.url).toBe(expected)
+  })
+
+  it('should keep the bytes of a redirect location that is not UTF-8', async () => {
+    mockRedirect(301, '/\u00fcber/feed')
+    const value = 'https://example.com/feed'
+    const expected = 'https://example.com/%FCber/feed'
+    const response = await defaultFetch(value)
+
+    expect(response.url).toBe(expected)
+  })
+
   it('should throw when a redirect leads to a non-HTTP URL', () => {
     fetchSpy.mockImplementation(
       createFetchMock(() => {
