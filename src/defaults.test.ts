@@ -472,10 +472,10 @@ describe('defaultFetch', () => {
     expect(response.url).toBe(expected)
   })
 
-  it('should follow a redirect location that is not UTF-8 as it was sent', async () => {
+  it('should keep the bytes of a redirect location that is not UTF-8', async () => {
     mockRedirect(301, '/\u00fcber/feed')
     const value = 'https://example.com/feed'
-    const expected = 'https://example.com/%C3%BCber/feed'
+    const expected = 'https://example.com/%FCber/feed'
     const response = await defaultFetch(value)
 
     expect(response.url).toBe(expected)

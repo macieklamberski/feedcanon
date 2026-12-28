@@ -9,6 +9,7 @@ import {
   type NormalizeOptions,
   parseHttpUrl,
   t,
+  toPercentEscape,
 } from 'trousse'
 import locales from './locales.json' with { type: 'json' }
 import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
@@ -43,25 +44,9 @@ const requestBodyHeaders = [
 ]
 const credentialHeaders = ['authorization', 'cookie', 'proxy-authorization']
 const postToGetStatuses = [301, 302]
-const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
 
-const beyondByteRegex = /[\u0100-\uffff]/
-
-// Node, Bun and browsers read each byte of a header as one character, so a path sent as raw UTF-8
-// needs decoding. Cloudflare Workers decode it themselves.
-const decodeHeaderValue = (value: string): string => {
-  if (beyondByteRegex.test(value)) {
-    return value
-  }
-
-  try {
-    const bytes = Uint8Array.from(value, (character) => character.charCodeAt(0))
-
-    return utf8Decoder.decode(bytes)
-  } catch {
-    return value
-  }
-}
+// Each of these characters is one raw byte of the header.
+const rawByteRegex = /[\x80-\xff]/g
 
 // findCanonical needs the status of every redirect, which fetch hides when it follows them, so
 // redirects are followed here, by the same rules fetch applies.
@@ -120,7 +105,7 @@ export const defaultFetch: FetchFn = async (url, options) => {
     await response.body?.cancel()
     // A redirect is followed only to another http or https URL, never to data: or file:.
     // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
-    const locationUrl = parseHttpUrl(decodeHeaderValue(location), requestUrl)
+    const locationUrl = parseHttpUrl(location.replace(rawByteRegex, toPercentEscape), requestUrl)
 
     if (!locationUrl) {
       throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
