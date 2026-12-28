@@ -9348,6 +9348,21 @@ describe('findCanonical', () => {
       expect(await findCanonical(value, options)).toBe(value)
     })
 
+    it('should return the input URL when fetch returns a header as a list of values', async () => {
+      const value = 'https://example.com/feed'
+      const options = toOptions({
+        // @ts-expect-error: This is for testing purposes.
+        fetchFn: (url) => {
+          const headers = new Map([['link', ['<https://example.com/feed>; rel="self"']]])
+
+          return { status: 200, url, body: '<feed></feed>', headers }
+        },
+        parser: createMockParser(undefined),
+      })
+
+      expect(await findCanonical(value, options)).toBe(value)
+    })
+
     it('should skip a candidate when fetch resolves to nothing for it', async () => {
       const value = 'https://www.example.com/feed'
       const mockFetch = createMockFetch({
