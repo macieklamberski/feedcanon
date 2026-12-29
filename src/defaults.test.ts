@@ -622,6 +622,64 @@ describe('defaultParser', () => {
     })
   })
 
+  describe('getItemCount', () => {
+    it('should count the items of an RSS feed', async () => {
+      const value = `
+        <rss version="2.0">
+          <channel>
+            <title>Test Feed</title>
+            <item>
+              <guid>https://example.com/one</guid>
+            </item>
+            <item>
+              <guid>https://example.com/two</guid>
+            </item>
+          </channel>
+        </rss>
+      `
+
+      expect(defaultParser.getItemCount?.(await parseOrThrow(value))).toBe(2)
+    })
+
+    it('should return zero for an RSS feed without items', async () => {
+      const value = `
+        <rss version="2.0">
+          <channel>
+            <title>Test Feed</title>
+          </channel>
+        </rss>
+      `
+
+      expect(defaultParser.getItemCount?.(await parseOrThrow(value))).toBe(0)
+    })
+
+    it('should count the entries of an Atom feed', async () => {
+      const value = `
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>Test Feed</title>
+          <entry>
+            <id>https://example.com/one</id>
+          </entry>
+          <entry>
+            <id>https://example.com/two</id>
+          </entry>
+        </feed>
+      `
+
+      expect(defaultParser.getItemCount?.(await parseOrThrow(value))).toBe(2)
+    })
+
+    it('should return zero for an Atom feed without entries', async () => {
+      const value = `
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>Test Feed</title>
+        </feed>
+      `
+
+      expect(defaultParser.getItemCount?.(await parseOrThrow(value))).toBe(0)
+    })
+  })
+
   describe('getSelfUrl', () => {
     it('should return self URL from JSON Feed', async () => {
       const value = JSON.stringify({

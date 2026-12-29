@@ -27,6 +27,7 @@ export type ParserAdapter<T> = {
     resolveUrlFn?: ResolveUrlFn,
   ) => string | undefined
   getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
+  getItemCount?: (parsed: T) => number
 }
 
 // URL rewrite for domain-specific normalization (e.g., FeedBurner domain aliasing).
@@ -125,6 +126,7 @@ export type FindCanonicalOptions<
   rewrites?: Array<Rewrite> // URL rewrites (e.g., FeedBurner)
   probes?: Array<Probe> // URL probes (e.g., WordPress query param → path)
   tiers?: Array<Tier> // Normalization tiers (cleanest to least clean)
+  minItems?: number // A feed with fewer items keeps its query, when the parser counts items (default: 1)
   maxHops?: number // After this many redirects in one call, stop searching from further redirect targets (default: 20)
   onFetch?: OnFetchFn<TResponse> // Called after each fetch operation
   onMatch?: OnMatchFn<TFeed, TResponse> // Called when a URL matches the initial response
