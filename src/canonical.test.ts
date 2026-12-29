@@ -1688,6 +1688,36 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should try the HTTPS form of a redirect target without the fragment it inherited', async () => {
+        const value = 'http://example.com/feed#latest'
+        const expected = [
+          'http://example.com/feed#latest',
+          'https://example.com/feed',
+          'https://cdn.example.com/p?id=5&b=1',
+        ]
+        const body = '<feed></feed>'
+        const fetchCalls: Array<string> = []
+        const mockFetch = createMockFetch({
+          'http://example.com/feed#latest': {
+            body,
+            url: 'http://cdn.example.com/p?id=5&b=1#latest',
+            redirects: [{ url: 'http://example.com/feed#latest', status: 302 }],
+          },
+          'https://cdn.example.com/p?id=5&b=1': { body },
+        })
+        const options = toOptions({
+          fetchFn: (url) => {
+            fetchCalls.push(url)
+            return mockFetch(url)
+          },
+          parser: createMockParser(undefined),
+        })
+
+        await findCanonical(value, options)
+
+        expect(fetchCalls).toEqual(expected)
+      })
+
       it('should return no fragment when no cleaner form serves the feed', async () => {
         const value = 'https://example.com/p?id=5&b=1#latest'
         const expected = 'https://example.com/p?id=5&b=1'
