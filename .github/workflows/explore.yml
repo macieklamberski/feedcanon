@@ -1,0 +1,28 @@
+name: Explore
+
+# The random tests on a random seed, so each run checks sites CI's fixed seed never reaches. A
+# failure prints its seed, which replays it.
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  explore:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Run the random tests on a random seed
+        run: |
+          seed=$(( (RANDOM << 15) | RANDOM ))
+          echo "Replay with: PROPERTY_SEED=$seed PROPERTY_RUNS=10000 bun test src/e2e --timeout 1200000"
+          PROPERTY_SEED=$seed PROPERTY_RUNS=10000 bun test src/e2e --timeout 1200000
