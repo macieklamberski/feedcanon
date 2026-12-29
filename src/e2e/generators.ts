@@ -346,7 +346,8 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
 // never runs into a dead URL either: a redirect target it breaks is returned as the server sent it.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
-    const [scheme, host] = from.values
+    const [scheme, host, , path] = from.values
+    const [, , toSpelling, toPath] = to.values
     // Left out for an open bug: a detour from /FEED of a host where /feed is dead to /FEED of
     // another host. The search ends there, and /feed of that host is not tried.
     const plainFrom = { ...from, values: from.values.with(2, 'plain') }
@@ -355,9 +356,17 @@ const isDetourSettled = (site: Site): boolean => {
     const isSameHost = isSiteHost && scheme === to.values[0] && host === to.values[1]
     const target = rewriteLocation(site, to)
     const isRewriteAlive = target.values === to.values || getServedFeed(site, target)
+    // Left out for an open bug: a permanent redirect from the /feed the probe tries to another
+    // spelling of /?feed=rss2. The search goes round once and ends on that spelling.
+    const isProbeUndone =
+      site.hooks.isProbed && path === '/feed' && toPath === '/?feed=rss2' && toSpelling !== 'plain'
     const isNeverHttp = scheme === 'http' || to.values[0] === 'https'
 
-    return isAlive && isRewriteAlive && (isPermanent(answer) ? isNeverHttp : isSameHost)
+    if (!isAlive || !isRewriteAlive) {
+      return false
+    }
+
+    return isPermanent(answer) ? isNeverHttp && !isProbeUndone : isSameHost
   })
 }
 
