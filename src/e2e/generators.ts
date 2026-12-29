@@ -374,7 +374,8 @@ const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): 
   const { url: endUrl = '', redirects = [] } = serve({ ...site, redirectHash: '' }, start) ?? {}
   const chain = [...redirects.map(({ url }) => url), endUrl]
   const cleanedEndUrl = isCleaned ? cleanUrlFn(endUrl) : endUrl
-  const ends = isCleaned && isEndHidden(site, chain) ? [cleanedEndUrl] : [cleanedEndUrl, endUrl]
+  const cleanedEnds = isServedDirectly(site, cleanedEndUrl) ? [cleanedEndUrl] : []
+  const ends = isCleaned && isEndHidden(site, chain) ? cleanedEnds : [cleanedEndUrl, endUrl]
 
   return feedUrls.filter((url) => {
     const isForm = isSameForm(url, composeUrl(start))
@@ -386,7 +387,8 @@ const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): 
 }
 
 // Left out for an open bug: a stored end URL when a tracked URL on the way to it, or the end URL
-// itself, has a cleaned form that serves the feed. The cleaned form takes over and hides the end.
+// itself, has a cleaned form that serves the feed. The cleaned form takes over and hides the end,
+// and one that redirects permanently is hidden too.
 const isEndHidden = (site: Site, chain: Array<string>): boolean => {
   return chain.some((url) => cleanUrlFn(url) !== url && isServed(site, cleanUrlFn(url)))
 }
