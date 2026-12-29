@@ -71,6 +71,9 @@ describe('findCanonical on random sites', () => {
   it('should return a stored URL when a form of the entered one or its end is stored', async () => {
     const property = fc.property(siteEntries, async (entry) => {
       const { site, entryUrl, storedUrls, unrelatedUrls } = entry
+
+      fc.pre(storedUrls.length > 0)
+
       const knownUrls = [...storedUrls, ...unrelatedUrls]
       const existsFn: ExistsFn = (url) => (knownUrls.includes(url) ? { url } : undefined)
 
