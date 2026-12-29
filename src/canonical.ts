@@ -560,6 +560,14 @@ const resolveCanonical = async (
     return parseHttpUrl(url)?.protocol === 'http:'
   }
 
+  // A cleaned URL can carry the response of the URL it was cleaned from. Its own response, when
+  // the call has one, is the one that says how it is served.
+  const isResultOverHttps = (result: CanonicalResult): boolean => {
+    const response = comparedResponses.get(result.url) ?? result.response
+
+    return !isServedOverHttp(result.url) && !isServedOverHttp(response.url)
+  }
+
   // A response URL that is not http(s), such as the blank one of a fetchFn that reports none, is
   // not refused: the URL that was requested stands in for it.
   const isRefusedUrl = (url: string): boolean => {
@@ -997,9 +1005,13 @@ const resolveCanonical = async (
     }
   }
 
-  const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
-    callQuietly(onError, error, { phase: 'probe', url: probeSourceUrl })
-  })
+  const probeFrom = (url: string): Promise<CanonicalResult | undefined> => {
+    return applyProbes(url, probes, testProbeCandidate, (error) => {
+      callQuietly(onError, error, { phase: 'probe', url })
+    })
+  }
+
+  const probeResult = await probeFrom(probeSourceUrl)
 
   if (isPresent(probeResult?.data)) {
     return probeResult
@@ -1221,15 +1233,9 @@ const resolveCanonical = async (
         return result
       }
 
-      // A cleaned URL can carry the response of the URL it was cleaned from. Its own response,
-      // when the call has one, is the one that says how it is served.
-      const response = comparedResponses.get(result.url) ?? result.response
-
-      if (isServedOverHttp(result.url) || isServedOverHttp(response.url)) {
-        return
+      if (isResultOverHttps(result)) {
+        return result
       }
-
-      return result
     }
 
     const httpsUrl = upgradeScheme(winningUrl)
@@ -1263,6 +1269,20 @@ const resolveCanonical = async (
           }
 
           const httpsFinalResult = await testHttpsUrl(url)
+
+          if (
+            httpsFinalResult &&
+            isNullish(httpsFinalResult.data) &&
+            isSearchable(httpsFinalResult)
+          ) {
+            // The first cleaner form that serves the feed wins, unless that one ends on http and
+            // existsFn doesn't know it.
+            const cleanerResult = await searchFrom(httpsFinalResult)
+
+            if (isPresent(cleanerResult.data) || isResultOverHttps(cleanerResult)) {
+              return cleanerResult
+            }
+          }
 
           if (httpsFinalResult) {
             return httpsFinalResult
@@ -1312,6 +1332,19 @@ const resolveCanonical = async (
 
   if (isRejected(searchResult.url)) {
     return
+  }
+
+  // The winner can be a URL no probe has seen, such as the source without its www.
+  if (isNullish(searchResult.data) && searchResult.url !== probeSourceUrl) {
+    const winnerProbeResult = await probeFrom(searchResult.url)
+
+    if (isPresent(winnerProbeResult?.data)) {
+      return winnerProbeResult
+    }
+
+    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
+      searchResult = await searchFrom(winnerProbeResult)
+    }
   }
 
   if (!searchResult.uncleanedUrl || !hasFailed(searchResult.url)) {
