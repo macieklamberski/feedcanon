@@ -21,9 +21,7 @@ The second argument, `FetchFnOptions`, carries the method, the headers and a str
 
 The default fetch follows up to 20 redirects itself and lists each one in the response's `redirects` field. Feedcanon reads that list to decide which URL to keep. A 301 or 308 is a permanent move, so the target replaces the URL that was requested. A 302, 303 or 307 is temporary, so Feedcanon keeps the URL from before that redirect.
 
-A custom `fetchFn` can fill `redirects` the same way. Without it, Feedcanon uses the final `url` whatever the redirect status was.
-
-Each entry holds the URL that was requested and the status it answered with, in the order they happened. The final URL goes in `url`, not in the list. A feed that moved for good and then redirects to a CDN for now looks like this:
+A custom `fetchFn` can fill `redirects` the same way. Each entry holds the URL that was requested and the status it answered with, in the order they happened. The final URL goes in `url`, not in the list:
 
 ```typescript
 {
@@ -36,44 +34,7 @@ Each entry holds the URL that was requested and the status it answered with, in 
 }
 ```
 
-Feedcanon keeps `https://example.com/feed.xml` here. This `fetchFn` follows redirects by hand to fill the list:
-
-```typescript
-import { findCanonical } from 'feedcanon'
-
-const url = await findCanonical('https://example.com/feed', {
-  fetchFn: async (url) => {
-    const redirects = []
-    let requestUrl = url
-
-    while (redirects.length <= 20) {
-      const response = await fetch(requestUrl, { redirect: 'manual' })
-      const location = response.headers.get('location')
-
-      if (![301, 302, 303, 307, 308].includes(response.status) || !location) {
-        return {
-          url: requestUrl,
-          status: response.status,
-          headers: response.headers,
-          body: await response.text(),
-          redirects,
-        }
-      }
-
-      redirects.push({ url: requestUrl, status: response.status })
-      requestUrl = new URL(location, requestUrl).href
-
-      if (!/^https?:/.test(requestUrl)) {
-        throw new Error('Redirect to a non-HTTP URL')
-      }
-    }
-
-    throw new Error('Too many redirects')
-  },
-})
-```
-
-Leave `redirects` out when your HTTP client does not report the statuses. An empty list says there was no redirect.
+Feedcanon keeps `https://example.com/feed.xml` here. Leave `redirects` out when your HTTP client does not report the statuses, and Feedcanon uses the final `url`. An empty list says there was no redirect.
 
 ::: details Redirect chains
 - **The `redirects` field** lists each redirect as the URL that was requested and the status it returned, typed as `FetchFnRedirect`.
