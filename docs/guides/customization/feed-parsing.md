@@ -79,7 +79,7 @@ Optional. Return how many items the parsed feed has:
 getItemCount?: (feed: Feed) => number
 ```
 
-Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When the count is below the `minItems` option, 1 by default, a URL with another query counts as the same feed only when both URLs end on one address. That is the case when the server adds the query itself, by redirecting the URL without it. Your `cleanUrlFn`, rewrites and probes can still drop a parameter.
+Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When the count is below the `minItems` option, 1 by default, a URL with another query counts as the same feed only when both URLs end on one address with a query. That is the case when the server adds the query itself, by redirecting the URL without it. Your `cleanUrlFn`, rewrites and probes can still drop a parameter.
 
 Raise `minItems` when feeds with only a few items match too easily:
 

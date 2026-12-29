@@ -1125,7 +1125,12 @@ const resolveCanonical = async (
 
     if (lowercaseUrl) {
       lowercaseUrl.pathname = lowercaseUrl.pathname.toLowerCase()
-      lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+
+      // Another case is another query, which a feed with few items keeps.
+      if (!hasFewItems) {
+        lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+      }
+
       baseUrls.unshift(lowercaseUrl.href)
     }
 

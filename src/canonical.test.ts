@@ -3265,6 +3265,30 @@ describe('findCanonical', () => {
           expect(await findCanonical(value, options)).toBe(value)
         })
 
+        const pathCaseUrls = [
+          'https://example.com/ECW/News.aspx?Kind=6',
+          'https://example.com/ecw/News.aspx?Kind=6',
+          'https://example.com/ecw/news.aspx?Kind=6',
+        ]
+
+        it.each(pathCaseUrls)(
+          'should lowercase only the path of an empty feed (%s)',
+          async (value) => {
+            const expected = 'https://example.com/ecw/news.aspx?Kind=6'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/ECW/News.aspx?Kind=6': { body: emptyBody },
+                'https://example.com/ecw/News.aspx?Kind=6': { body: emptyBody },
+                'https://example.com/ecw/news.aspx?Kind=6': { body: emptyBody },
+                'https://example.com/ecw/news.aspx?kind=6': { body: emptyBody },
+              }),
+              parser: defaultParser,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
         it('should refuse a self URL with another filter value on an empty feed', async () => {
           const value = 'https://example.com/search_rss?state=closed'
           const body = `
