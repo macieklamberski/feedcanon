@@ -8615,6 +8615,28 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(value)
       })
 
+      it('should upgrade an http redirect target uncleaned when its cleaned form fails over https', async () => {
+        const value = 'http://example.com/old'
+        const expected = 'https://example.com/feed?utm=1'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/old': {
+              body,
+              url: 'http://example.com/feed?utm=1',
+              redirects: [{ url: 'http://example.com/old', status: 301 }],
+            },
+            'http://example.com/feed?utm=1': { body },
+            'http://example.com/feed': { body },
+            'https://example.com/feed?utm=1': { body },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: (url) => url.replace('?utm=1', ''),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should upgrade an http URL uncleaned when its cleaned form fails over https', async () => {
         const value = 'http://example.com/feed?doing_wp_cron=123'
         const expected = 'https://example.com/feed?doing_wp_cron=123'

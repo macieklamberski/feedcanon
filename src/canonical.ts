@@ -1228,8 +1228,11 @@ const resolveCanonical = async (
         endUrls.push(httpsResponse.url)
       }
 
-      // A cleaned URL can fail over https where the URL it was cleaned from works.
-      for (const { url } of servedResults) {
+      // A cleaned URL can fail over https where the URL it was cleaned from works. That URL is the
+      // requested one or the one a redirect led to.
+      const servedUrls = servedResults.flatMap(({ url, response }) => [url, response.url])
+
+      for (const url of servedUrls) {
         const cleanedUrl = cleanUrl(url)
 
         if (!cleanedUrl || cleanedUrl === url || !url.startsWith('http://')) {
