@@ -3790,6 +3790,144 @@ describe('findCanonical', () => {
 
           expect(await findCanonical(value, options)).toBe(expected)
         })
+
+        const minItemsCases: Array<[number | undefined, string]> = [
+          [3, 'https://example.com/feed?category=music'],
+          [2, 'https://example.com/feed'],
+          [undefined, 'https://example.com/feed'],
+        ]
+
+        it.each(minItemsCases)(
+          'should read the query of a feed with two items with minItems %p',
+          async (minItems, expected) => {
+            const value = 'https://example.com/feed?category=music'
+            const body = `
+              <rss version="2.0">
+                <channel>
+                  <title>Test Feed</title>
+                  <item><guid>https://example.com/one</guid></item>
+                  <item><guid>https://example.com/two</guid></item>
+                </channel>
+              </rss>
+            `
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/feed?category=music': { body },
+                'https://example.com/feed': { body },
+              }),
+              parser: defaultParser,
+              minItems,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
+        const emptyFeedMinItemsCases: Array<[number, string]> = [
+          [0, 'https://example.com/feed'],
+          [Number.NaN, 'https://example.com/feed?category=music'],
+          [Number.POSITIVE_INFINITY, 'https://example.com/feed?category=music'],
+        ]
+
+        it.each(emptyFeedMinItemsCases)(
+          'should read the query of an empty feed with minItems %p',
+          async (minItems, expected) => {
+            const value = 'https://example.com/feed?category=music'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'https://example.com/feed?category=music': { body: emptyBody },
+                'https://example.com/feed': { body: emptyBody },
+              }),
+              parser: defaultParser,
+              minItems,
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
+
+        it('should strip the query when the parser counts no items', async () => {
+          const value = 'https://example.com/feed?category=music'
+          const expected = 'https://example.com/feed'
+          const { getItemCount: _, ...parser } = defaultParser
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?category=music': { body: emptyBody },
+              'https://example.com/feed': { body: emptyBody },
+            }),
+            parser,
+            minItems: 5,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should apply a probe that names the same URL as the self URL of an empty feed', async () => {
+          const value = 'https://example.com/?feed=comments-rss2'
+          const expected = 'https://example.com/comments/feed'
+          const body = `
+            <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+              <channel>
+                <title>Comments</title>
+                <atom:link rel="self" href="https://example.com/comments/feed"/>
+              </channel>
+            </rss>
+          `
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/?feed=comments-rss2': { body },
+              'https://example.com/comments/feed': { body },
+              'https://example.com/': { status: 404 },
+            }),
+            parser: defaultParser,
+            probes: [wordpressProbe],
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should drop a query the server adds to an empty feed entered with a fragment', async () => {
+          const value = 'https://example.com/feed?v=79cba1185463#top'
+          const expected = 'https://example.com/feed'
+          const response = {
+            body: emptyBody,
+            url: 'https://example.com/feed?v=6cc98ba2045f',
+          }
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?v=79cba1185463#top': {
+                ...response,
+                redirects: [{ url: value, status: 307 }],
+              },
+              'https://example.com/feed': {
+                ...response,
+                redirects: [{ url: expected, status: 307 }],
+              },
+            }),
+            parser: defaultParser,
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
+
+        it('should find a stored URL that redirects permanently to an added query', async () => {
+          const value = 'https://example.com/feed?v=6cc98ba2045f'
+          const expected = 'https://example.com/feed'
+          const options = toOptions({
+            fetchFn: createMockFetch({
+              'https://example.com/feed?v=6cc98ba2045f': { body: emptyBody },
+              'https://example.com/feed': {
+                body: emptyBody,
+                url: value,
+                redirects: [{ url: expected, status: 301 }],
+              },
+            }),
+            parser: defaultParser,
+            existsFn: (url) => (url === expected ? { id: 1 } : undefined),
+          })
+
+          expect(await findCanonical(value, options)).toBe(expected)
+        })
       })
     })
 
@@ -7030,7 +7168,7 @@ describe('findCanonical', () => {
         expect(reports).toEqual(expected)
       })
 
-      it('should report an error hasItems throws on the initial feed', async () => {
+      it('should report an error getItemCount throws on the initial feed', async () => {
         const value = 'https://example.com/feed'
         const error = new Error('Malformed feed')
         const expected: Array<Report> = [
@@ -7048,7 +7186,7 @@ describe('findCanonical', () => {
             parse: (body) => body,
             getSelfUrl: () => undefined,
             getSignature: () => 'Test',
-            hasItems: () => {
+            getItemCount: () => {
               throw error
             },
           },

@@ -20,7 +20,7 @@ type ParserAdapter<T> = {
     resolveUrlFn?: ResolveUrlFn,
   ) => string | undefined
   getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
-  hasItems?: (parsed: T) => boolean
+  getItemCount?: (parsed: T) => number
 }
 ```
 
@@ -71,15 +71,23 @@ Build the signature from fields that stay the same between requests:
 
 Leave out fields that change with every request or with the URL the feed was fetched from, such as the build date or the self URL.
 
-### hasItems
+### getItemCount
 
-Optional. Return whether the parsed feed has at least one item:
+Optional. Return how many items the parsed feed has:
 
 ```typescript
-hasItems?: (feed: Feed) => boolean
+getItemCount?: (feed: Feed) => number
 ```
 
-Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When `hasItems` returns `false`, Feedcanon keeps the query parameters: it sorts them and normalizes their encoding, but no tier strips them, and a self URL with another query is not tried. A query the server adds itself, by redirecting the URL without it to the URL with it, is still dropped. Your `cleanUrlFn`, rewrites and probes still apply. Without `hasItems`, empty feeds are compared like any other.
+Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When the count is below the `minItems` option, 1 by default, a URL with another query counts as the same feed only when both URLs end on one address. That is the case when the server adds the query itself, by redirecting the URL without it. Your `cleanUrlFn`, rewrites and probes can still drop a parameter.
+
+Raise `minItems` when feeds with only a few items match too easily:
+
+```typescript
+const url = await findCanonical('https://example.com/feed?category=music', { minItems: 3 })
+```
+
+A feed below the limit still gets a canonical URL, with its query kept. Without `getItemCount`, `minItems` has no effect.
 
 ## Examples
 

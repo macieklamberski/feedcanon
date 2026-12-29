@@ -163,12 +163,10 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
 
     return hooks.resolveUrl(href, xmlBaseUrl)
   },
-  hasItems: (parsed) => {
-    if (parsed.format === 'atom') {
-      return !!parsed.feed.entries?.length
-    }
+  getItemCount: (parsed) => {
+    const items = parsed.format === 'atom' ? parsed.feed.entries : parsed.feed.items
 
-    return !!parsed.feed.items?.length
+    return items?.length ?? 0
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in
