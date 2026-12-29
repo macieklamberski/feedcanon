@@ -56,7 +56,7 @@ const deadAnswers: Array<Answer> = [404, 500, 'other', 'page', 'down']
 const permanentStatuses: Array<Answer> = [301, 308]
 const temporaryStatuses: Array<Answer> = [302, 303, 307]
 
-const hookParamRegex = /feed=|utm_/i
+const hookParamRegex = /(?:f|%66)eed=|utm_/i
 const letterRegex = /^\/feed|rss2/
 const feedRegex = /<title>(posts|news)</
 const schemeRegex = /^https?/
@@ -408,12 +408,15 @@ const isEntry = (site: Site, feed: string, location: Location): boolean => {
   return isJoined(site, location) && getServedFeed(site, rewriteLocation(site, location)) === feed
 }
 
-// A redirect to a URL that is no entry leaves its own URL no better than that one.
-const isEveryEndEntry = (site: Site, feed: string, entries: Array<Location>): boolean => {
+// A redirect of an entry can leave it with a URL on the way that is no entry, or end on one.
+const isEveryStopEntry = (site: Site, feed: string, entries: Array<Location>): boolean => {
   return entries.every((entry) => {
-    const url = serve({ ...site, redirectHash: '' }, entry)?.url
+    const { url, redirects = [] } = serve({ ...site, redirectHash: '' }, entry) ?? { url: '' }
+    const urls = [...redirects.map(({ url }) => url), url]
 
-    return isEntry(site, feed, locationsByUrl[`${url}`])
+    return urls.every((url) => {
+      return !isServedDirectly(site, url) || isEntry(site, feed, locationsByUrl[url])
+    })
   })
 }
 
@@ -445,7 +448,7 @@ export const siteEntries = fc
   .filter(({ site, feed, entries, relatedUrls }) => {
     return (
       entries.length > 0 &&
-      isEveryEndEntry(site, feed, entries) &&
+      isEveryStopEntry(site, feed, entries) &&
       isCleanedUrlSettled(entries, relatedUrls)
     )
   })
