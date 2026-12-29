@@ -342,13 +342,14 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
 }
 
 // The same three splits, made by a detour: an https URL that redirects to http, a temporary
-// redirect to another host, and a URL of the site that a detour leaves dead. The rewrite
+// redirect to or from another host, and a URL of the site that a detour leaves dead. The rewrite
 // never runs into a dead URL either: a redirect target it breaks is returned as the server sent it.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
     const [scheme, host, spelling] = from.values
-    const isAlive = !siteHosts.includes(host) || spelling !== 'plain' || getServedFeed(site, from)
-    const isSameHost = scheme === to.values[0] && host === to.values[1]
+    const isSiteHost = siteHosts.includes(host)
+    const isAlive = !isSiteHost || spelling !== 'plain' || getServedFeed(site, from)
+    const isSameHost = isSiteHost && scheme === to.values[0] && host === to.values[1]
     const target = rewriteLocation(site, to)
     const isRewriteAlive = target.values === to.values || getServedFeed(site, target)
     const isNeverHttp = scheme === 'http' || to.values[0] === 'https'
