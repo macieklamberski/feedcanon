@@ -733,8 +733,8 @@ const resolveCanonical = async (
         const sourceUrl = getFetchedSourceUrl(response, lookupUrl)
 
         // A candidate that redirects permanently is not where the feed lives, so its target is
-        // tested instead, known or not.
-        if (lookupUrl === url && sourceUrl && sourceUrl !== url) {
+        // tested instead, known or not. A target that cleans back to the candidate is no other URL.
+        if (lookupUrl === url && sourceUrl && sourceUrl !== url && cleanUrl(sourceUrl) !== url) {
           continue
         }
 
@@ -813,10 +813,6 @@ const resolveCanonical = async (
     return adoptCleanedUrl(targetUrl, rewrittenUrl, rewrittenResponse)
   }
 
-  const hasFailed = (url: string): boolean => {
-    return isRejected(url) || (comparedResponses.has(url) && !comparedResponses.get(url))
-  }
-
   const createResult = (url: string, response: FetchFnResponse): CanonicalResult => {
     return { url, response, feed: initialResponseFeed }
   }
@@ -827,16 +823,18 @@ const resolveCanonical = async (
     url: string,
     requestUrl: string,
     response: FetchFnResponse,
+    earlierUrls: Array<string> = [],
   ): Promise<CanonicalResult> => {
     const cleanedUrl = cleanUrl(url)
 
-    if (!cleanedUrl || cleanedUrl === url || hasFailed(cleanedUrl)) {
+    if (!cleanedUrl || cleanedUrl === url || isRejected(cleanedUrl)) {
       return createResult(url, response)
     }
 
-    // The request that led to the URL was for the cleaned one, so it serves the feed.
-    if (cleanedUrl === requestUrl) {
-      return createResult(cleanedUrl, response)
+    // The request that led to the URL was for the cleaned one, so it serves the feed. One requested
+    // earlier closes a cycle of redirects, which costs no new request, so maxHops cannot end it.
+    if (cleanedUrl === requestUrl || earlierUrls.includes(cleanedUrl)) {
+      return createResult(requestUrl, response)
     }
 
     const cleanedResponse = await fetchAndCompare(cleanedUrl)
@@ -847,13 +845,18 @@ const resolveCanonical = async (
 
     const targetUrl = getFetchedSourceUrl(cleanedResponse, cleanedUrl) ?? cleanedUrl
 
+    // A target the rewrites would change again undoes a rewrite, so the cleaned URL is kept.
+    if (rewriteUrl(targetUrl) !== targetUrl) {
+      return createResult(cleanedUrl, cleanedResponse)
+    }
+
     // A server that names a new URL each time cannot keep the cleaning going.
     if (targetUrl === cleanedUrl || hopCount > maxHops) {
       return createResult(targetUrl, cleanedResponse)
     }
 
     // A cleaned URL that redirects permanently is not where the feed lives, so its target is.
-    return adoptCleanedUrl(targetUrl, cleanedUrl, cleanedResponse)
+    return adoptCleanedUrl(targetUrl, cleanedUrl, cleanedResponse, [...earlierUrls, requestUrl])
   }
 
   // The URL a matched response is kept under: where it lives after permanent redirects, cleaned
@@ -928,7 +931,10 @@ const resolveCanonical = async (
     }
 
     // A self URL equal to the response URL is already verified, so the ones after it are not tried.
-    if (selfRequestUrl === initialResult.url && !isRejected(selfRequestUrl)) {
+    // Self URLs are cleaned, so one equal to it before the cleaning is the same URL.
+    const isInitialUrl = [initialResult.url, cleanUrl(initialResult.url)].includes(selfRequestUrl)
+
+    if (isInitialUrl && !isRejected(selfRequestUrl)) {
       break
     }
 
@@ -1204,13 +1210,27 @@ const resolveCanonical = async (
     const httpsResult = await testHttpsUrl(httpsUrl)
 
     // The https form of the URL the winner's response ended on, then of the URL its https form's
-    // response ended on, is tried next: rewritten and cleaned, then rewritten, then as it is.
+    // response ended on, then of each http URL that cleans to the winner, is tried next: rewritten and
+    // cleaned, then rewritten, then as it is.
     if (!httpsResult) {
       const httpsResponse = comparedResponses.get(httpsUrl)
       const endUrls = [winningResult.response.url]
 
       if (httpsResponse) {
         endUrls.push(httpsResponse.url)
+      }
+
+      // A cleaned URL can fail over https where the URL it was cleaned from works.
+      for (const { url } of servedResults) {
+        const cleanedUrl = cleanUrl(url)
+
+        if (!cleanedUrl || cleanedUrl === url || !url.startsWith('http://')) {
+          continue
+        }
+
+        if (getComparableUrl(cleanedUrl) === getComparableUrl(winningUrl)) {
+          endUrls.push(url)
+        }
       }
 
       for (const endUrl of endUrls) {

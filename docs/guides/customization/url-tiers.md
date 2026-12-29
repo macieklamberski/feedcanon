@@ -96,7 +96,7 @@ Without the `knownTrackingParams` list, `stripTrackingParams` keeps campaign tag
 
 A `cleanUrlFn` that returns a blank string rejects the URL. Feedcanon treats it as a URL that doesn't serve the feed: it is never returned, and another URL that served the feed is used. When every URL that served it is rejected, `findCanonical` returns `undefined`.
 
-A URL `cleanUrlFn` changed is one nobody fetched yet. Feedcanon uses it only when it serves the same feed, even when `existsFn` already knows it. This costs one request, unless the URL was already fetched in the call. Otherwise it keeps the URL that was cleaned. When the cleaned URL redirects permanently, the redirect target is used, and `cleanUrlFn` runs on it again under the same rule. A verified URL `existsFn` knows, under either protocol, ends the search like any other `existsFn` match.
+A URL `cleanUrlFn` changed is one nobody fetched yet. Feedcanon uses it only when it serves the same feed, even when `existsFn` already knows it. This costs one request, unless the URL was already fetched in the call. Otherwise it keeps the URL that was cleaned. An https URL is kept over a cleaned one that works only over http. When the cleaned URL redirects permanently, the redirect target is used, and `cleanUrlFn` runs on it again under the same rule. A verified URL `existsFn` knows, under either protocol, ends the search like any other `existsFn` match.
 
 ### Preserve Query Params
 
