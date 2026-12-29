@@ -1671,7 +1671,7 @@ describe('defaultParser', () => {
         `
         const responseUrl = 'https://example.org/feed'
         const comparedUrls = ['https://feeds.example.com/feed']
-        const expected = '{"title":"Test","items":[{"link":"https://other.example.net/post/1"}]}'
+        const expected = '{"title":"Test","items":[{"link":"//other.example.net/post/1"}]}'
         const parsed = await parseOrThrow(value)
         const signature = defaultParser.getSignature(parsed, responseUrl, comparedUrls)
 
