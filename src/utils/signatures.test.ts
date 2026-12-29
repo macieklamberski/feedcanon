@@ -274,7 +274,7 @@ describe('neutralizeUrls', () => {
       const value = JSON.stringify({
         link: 'https://tracker.com/click?url=https://example.com/post',
       })
-      const expected = JSON.stringify({ link: 'https://tracker.com/click?url=/post' })
+      const expected = JSON.stringify({ link: '//tracker.com/click?url=/post' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -285,7 +285,7 @@ describe('neutralizeUrls', () => {
         internal: 'https://example.com/post',
         external: 'https://other.com/path',
       })
-      const expected = JSON.stringify({ internal: '/post', external: 'https://other.com/path' })
+      const expected = JSON.stringify({ internal: '/post', external: '//other.com/path' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -301,8 +301,9 @@ describe('neutralizeUrls', () => {
     it('should not normalize parent domain URLs when feed is on subdomain', () => {
       const urls = ['https://blog.example.com/feed']
       const value = JSON.stringify({ link: 'https://example.com/main' })
+      const expected = JSON.stringify({ link: '//example.com/main' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should normalize URLs when feed URL has port', () => {
@@ -316,15 +317,17 @@ describe('neutralizeUrls', () => {
     it('should not normalize different port URLs when feed URL has port', () => {
       const urls = ['https://example.com:8080/feed']
       const value = JSON.stringify({ link: 'https://example.com:3000/post/1' })
+      const expected = JSON.stringify({ link: '//example.com:3000/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should not normalize portless URLs when feed URL has port', () => {
       const urls = ['https://example.com:8080/feed']
       const value = JSON.stringify({ link: 'https://example.com/post/1' })
+      const expected = JSON.stringify({ link: '//example.com/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should handle same-domain URLs in JSON arrays', () => {
@@ -346,7 +349,7 @@ describe('neutralizeUrls', () => {
     it('should keep a same-domain URL nested in the query of a neutralized URL', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://example.com/a?u=https://example.com/b' })
-      const expected = JSON.stringify({ link: '/a?u=https://example.com/b' })
+      const expected = JSON.stringify({ link: '/a?u=//example.com/b' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -356,7 +359,7 @@ describe('neutralizeUrls', () => {
     it('should strip trailing slash from https URL before quote', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://external.com/path/' })
-      const expected = JSON.stringify({ link: 'https://external.com/path' })
+      const expected = JSON.stringify({ link: '//external.com/path' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -387,7 +390,7 @@ describe('neutralizeUrls', () => {
     it('should strip trailing slash before query from https URL', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://external.com/path/?page=2' })
-      const expected = JSON.stringify({ link: 'https://external.com/path?page=2' })
+      const expected = JSON.stringify({ link: '//external.com/path?page=2' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -427,14 +430,15 @@ describe('neutralizeUrls', () => {
     it('should not strip trailing slash before fragment', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://external.com/path/#section' })
+      const expected = JSON.stringify({ link: '//external.com/path/#section' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should strip trailing slash before query even with fragment', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://external.com/path/?page=1#section' })
-      const expected = JSON.stringify({ link: 'https://external.com/path?page=1#section' })
+      const expected = JSON.stringify({ link: '//external.com/path?page=1#section' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -442,7 +446,7 @@ describe('neutralizeUrls', () => {
     it('should only strip last trailing slash (multiple slashes)', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://external.com/path//' })
-      const expected = JSON.stringify({ link: 'https://external.com/path/' })
+      const expected = JSON.stringify({ link: '//external.com/path/' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -450,7 +454,7 @@ describe('neutralizeUrls', () => {
     it('should strip trailing slash from http URL', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'http://external.com/path/' })
-      const expected = JSON.stringify({ link: 'http://external.com/path' })
+      const expected = JSON.stringify({ link: '//external.com/path' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -460,29 +464,33 @@ describe('neutralizeUrls', () => {
     it('should not match domain suffix attack (example.com.evil.com)', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://example.com.evil.com/post/1' })
+      const expected = JSON.stringify({ link: '//example.com.evil.com/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should not normalize URLs with ports', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://example.com:8080/post/1' })
+      const expected = JSON.stringify({ link: '//example.com:8080/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should not match subdomains of feed domain', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://api.example.com/post/1' })
+      const expected = JSON.stringify({ link: '//api.example.com/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should not match similar domain with different prefix (notexample.com)', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://notexample.com/post/1' })
+      const expected = JSON.stringify({ link: '//notexample.com/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should handle domain with hyphen correctly', () => {
@@ -496,31 +504,69 @@ describe('neutralizeUrls', () => {
     it('should not match partial domain (example vs example.com)', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://example/post/1' })
+      const expected = JSON.stringify({ link: '//example/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should not match www variant of suffix attack (www.example.com.evil.com)', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://www.example.com.evil.com/post/1' })
+      const expected = JSON.stringify({ link: '//www.example.com.evil.com/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
+    })
+  })
+
+  describe('other hosts', () => {
+    it('should drop the scheme of an http URL on another host', () => {
+      const urls = ['https://example.com/feed']
+      const value = JSON.stringify({ link: 'http://external.com/post/1' })
+      const expected = JSON.stringify({ link: '//external.com/post/1' })
+
+      expect(neutralizeUrls(value, urls)).toBe(expected)
+    })
+
+    it('should drop the scheme of a URL on another host when hosts are kept', () => {
+      const urls = ['https://example.com/feed']
+      const value = JSON.stringify({ link: 'http://external.com/post/1' })
+      const expected = JSON.stringify({ link: '//external.com/post/1' })
+
+      expect(neutralizeUrls(value, urls, true)).toBe(expected)
+    })
+
+    it('should drop an uppercase scheme on another host', () => {
+      const urls = ['https://example.com/feed']
+      const value = JSON.stringify({ link: 'HTTP://external.com/post/1' })
+      const expected = JSON.stringify({ link: '//external.com/post/1' })
+
+      expect(neutralizeUrls(value, urls)).toBe(expected)
+    })
+
+    it('should keep www on another host', () => {
+      const urls = ['https://example.com/feed']
+      const value = JSON.stringify({ link: 'http://www.external.com/post/1' })
+      const expected = JSON.stringify({ link: '//www.external.com/post/1' })
+
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
   })
 
   describe('preservation cases', () => {
-    it('should preserve external domain URLs', () => {
+    it('should preserve the host and path of external domain URLs', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://external.com/post/1' })
+      const expected = JSON.stringify({ link: '//external.com/post/1' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
-    it('should preserve bare external domain URLs', () => {
+    it('should preserve the host of bare external domain URLs', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ href: 'https://external.com' })
+      const expected = JSON.stringify({ href: '//external.com' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should neutralize own-host URLs embedded in text', () => {
@@ -593,11 +639,12 @@ describe('neutralizeUrls', () => {
       expect(neutralizeUrls(value, urls)).toBe(value)
     })
 
-    it('should keep a scheme without a host unchanged', () => {
+    it('should drop a scheme without a host', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ title: 'see https:// here' })
+      const expected = JSON.stringify({ title: 'see // here' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
   })
 
@@ -672,8 +719,9 @@ describe('neutralizeUrls', () => {
     it('should not treat doubled slash in path as protocol-relative URL', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({ link: 'https://example.org/archive//example.com/post' })
+      const expected = JSON.stringify({ link: '//example.org/archive//example.com/post' })
 
-      expect(neutralizeUrls(value, urls)).toBe(value)
+      expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
     it('should not treat other schemes as protocol-relative URL', () => {
@@ -793,11 +841,12 @@ describe('neutralizeUrls', () => {
       // The host comes from feed content. Interpolated into a pattern, `(a+)+` would be a ReDoS.
       const urls = ['http://(a+)+x.com/feed']
       const value = `"https://${'a'.repeat(40)}!"`
+      const expected = '"//aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"'
 
       const result = neutralizeUrls(value, urls)
 
-      // The literal `(a+)+x.com` host is not present in the body, so nothing is neutralized.
-      expect(result).toBe(value)
+      // The literal `(a+)+x.com` host is not present in the body, so only the scheme goes.
+      expect(result).toBe(expected)
     })
 
     it('should neutralize a host containing regex metacharacters literally', () => {
@@ -815,7 +864,7 @@ describe('neutralizeUrls', () => {
       const value = JSON.stringify({
         description: 'https://share.example.org/share?url=http%3A%2F%2Fexample.com%2Fpost',
       })
-      const expected = JSON.stringify({ description: 'https://share.example.org/share?url=/post' })
+      const expected = JSON.stringify({ description: '//share.example.org/share?url=/post' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -825,7 +874,7 @@ describe('neutralizeUrls', () => {
       const value = JSON.stringify({
         description: 'https://share.example.org/share?url=https%3a%2f%2fexample.com%2fpost',
       })
-      const expected = JSON.stringify({ description: 'https://share.example.org/share?url=/post' })
+      const expected = JSON.stringify({ description: '//share.example.org/share?url=/post' })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -836,19 +885,19 @@ describe('neutralizeUrls', () => {
         description: 'https://share.example.org/share?url=http%3A%2F%2Fexample.com%2Fpost&text=Hi',
       })
       const expected = JSON.stringify({
-        description: 'https://share.example.org/share?url=/post&text=Hi',
+        description: '//share.example.org/share?url=/post&text=Hi',
       })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
 
-    it('should decode an encoded external domain URL without neutralizing it', () => {
+    it('should keep the host of an encoded external domain URL', () => {
       const urls = ['https://example.com/feed']
       const value = JSON.stringify({
         description: 'https://share.example.org/share?url=http%3A%2F%2Fexample.net%2Fpost',
       })
       const expected = JSON.stringify({
-        description: 'https://share.example.org/share?url=http://example.net/post',
+        description: '//share.example.org/share?url=//example.net/post',
       })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
@@ -860,7 +909,7 @@ describe('neutralizeUrls', () => {
         description: 'https://share.example.org/share?url=http%3A%2F%2Fexample.com%2Fpost%ZZ',
       })
       const expected = JSON.stringify({
-        description: 'https://share.example.org/share?url=/post%ZZ',
+        description: '//share.example.org/share?url=/post%ZZ',
       })
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
@@ -941,7 +990,7 @@ describe('neutralizeUrls', () => {
     it('should end an encoded URL at a JSON-escaped quote', () => {
       const urls = ['https://example.com/feed']
       const value = '"href":"https://s.example.org/share?u=http%3A%2F%2Fexample.com%2Fpost\\"'
-      const expected = '"href":"https://s.example.org/share?u=/post\\"'
+      const expected = '"href":"//s.example.org/share?u=/post\\"'
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -965,7 +1014,7 @@ describe('neutralizeUrls', () => {
     it('should neutralize an own URL inside an encoded foreign URL', () => {
       const urls = ['https://example.com/feed']
       const value = 'u=http%3A%2F%2Fexample.org%2F%3Fu%3Dhttp%3A%2F%2Fexample.com%2Fpost'
-      const expected = 'u=http://example.org/?u=/post'
+      const expected = 'u=//example.org/?u=/post'
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -981,7 +1030,7 @@ describe('neutralizeUrls', () => {
     it('should not neutralize an encoded URL with a lookalike host', () => {
       const urls = ['https://example.com/feed']
       const value = 'u=http%3A%2F%2Fexample.com.example.org%2Fpost'
-      const expected = 'u=http://example.com.example.org/post'
+      const expected = 'u=//example.com.example.org/post'
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -989,7 +1038,7 @@ describe('neutralizeUrls', () => {
     it('should not neutralize an encoded URL with a different port', () => {
       const urls = ['https://example.com/feed']
       const value = 'u=http%3A%2F%2Fexample.com%3A8080%2Fpost'
-      const expected = 'u=http://example.com:8080/post'
+      const expected = 'u=//example.com:8080/post'
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -1015,10 +1064,10 @@ describe('neutralizeUrls', () => {
       expect(neutralizeUrls(value, urls)).toBe(value)
     })
 
-    it('should decode an encoded scheme with no host', () => {
+    it('should drop an encoded scheme with no host', () => {
       const urls = ['https://example.com/feed']
       const value = 'u=https%3A%2F%2F'
-      const expected = 'u=https://'
+      const expected = 'u=//'
 
       expect(neutralizeUrls(value, urls)).toBe(expected)
     })
@@ -1043,7 +1092,21 @@ describe('neutralizeUrls', () => {
       const urls = ['https://example.com/feed']
       const value = 'http%3A%2F%2F'.repeat(15_400)
 
-      expect(neutralizeUrls(value, urls)).toBe('http://'.repeat(15_400))
+      expect(neutralizeUrls(value, urls)).toBe('//'.repeat(15_400))
+    })
+
+    it('should finish quickly on many schemes of other hosts', () => {
+      const urls = ['https://example.com/feed']
+      const value = 'http://a '.repeat(200_000)
+
+      expect(neutralizeUrls(value, urls)).toBe('//a '.repeat(200_000))
+    })
+
+    it('should finish quickly on many schemes with no slashes', () => {
+      const urls = ['https://example.com/feed']
+      const value = 'http:'.repeat(200_000)
+
+      expect(neutralizeUrls(value, urls)).toBe(value)
     })
   })
 })

@@ -30,7 +30,7 @@ const refuseBlockedUrl: ResolveUrlFn = (url, baseUrl) => {
   return resolvedUrl?.includes('blocked.example.com') ? undefined : resolvedUrl
 }
 
-// Stand-in for an injected cleaner (e.g. urlpurify): removes doing_wp_cron.
+// Stand-in for an injected cleaner (e.g. urlpurifier): removes doing_wp_cron.
 const stripWpCron = (url: string): string => {
   const parsed = new URL(url)
   parsed.searchParams.delete('doing_wp_cron')
@@ -3892,6 +3892,35 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should match http and https copies whose links to another host differ only in scheme', async () => {
+        const value = 'http://example.com/feed'
+        const expected = 'https://example.com/feed'
+        const createBody = (scheme: string) => {
+          return `
+            <rss version="2.0">
+              <channel>
+                <title>Test</title>
+                <link>https://example.com/</link>
+                <item>
+                  <title>Post</title>
+                  <link>https://example.com/post</link>
+                  <enclosure url="${scheme}://cdn.example.net/episode.mp3" length="1" type="audio/mpeg"/>
+                </item>
+              </channel>
+            </rss>
+          `
+        }
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed': { body: createBody('http') },
+            'https://example.com/feed': { body: createBody('https') },
+          }),
+          parser: defaultParser,
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       const siteLinks = [
         'http//example.com/',
         'example.com',
@@ -3900,11 +3929,11 @@ describe('findCanonical', () => {
       ]
 
       it.each(siteLinks)(
-        'should match a body whose item links differ only in scheme under the site link %s',
+        'should match a body whose item links differ only in scheme and www under the site link %s',
         async (siteLink) => {
           const value = 'http://feeds.example.net/feed'
           const expected = 'https://feeds.example.net/feed'
-          const createBody = (scheme: string) => {
+          const createBody = (origin: string) => {
             return `
               <rss version="2.0">
                 <channel>
@@ -3912,7 +3941,7 @@ describe('findCanonical', () => {
                   <link>${siteLink}</link>
                   <item>
                     <title>Post</title>
-                    <link>${scheme}://example.com/post</link>
+                    <link>${origin}/post</link>
                   </item>
                 </channel>
               </rss>
@@ -3920,8 +3949,8 @@ describe('findCanonical', () => {
           }
           const options = toOptions({
             fetchFn: createMockFetch({
-              'http://feeds.example.net/feed': { body: createBody('http') },
-              'https://feeds.example.net/feed': { body: createBody('https') },
+              'http://feeds.example.net/feed': { body: createBody('http://www.example.com') },
+              'https://feeds.example.net/feed': { body: createBody('https://example.com') },
             }),
             parser: defaultParser,
           })
@@ -10025,6 +10054,21 @@ describe('findCanonical', () => {
         // @ts-expect-error: This is for testing purposes.
         fetchFn: (url) => {
           return { status: 200, url, body: '<feed></feed>' }
+        },
+        parser: createMockParser(undefined),
+      })
+
+      expect(await findCanonical(value, options)).toBe(value)
+    })
+
+    it('should return the input URL when fetch returns a header as a list of values', async () => {
+      const value = 'https://example.com/feed'
+      const options = toOptions({
+        // @ts-expect-error: This is for testing purposes.
+        fetchFn: (url) => {
+          const headers = new Map([['link', ['<https://example.com/feed>; rel="self"']]])
+
+          return { status: 200, url, body: '<feed></feed>', headers }
         },
         parser: createMockParser(undefined),
       })
