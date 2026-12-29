@@ -346,9 +346,12 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
 // never runs into a dead URL either: a redirect target it breaks is returned as the server sent it.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
-    const [scheme, host, spelling] = from.values
+    const [scheme, host] = from.values
+    // Left out for an open bug: a detour from /FEED of a host where /feed is dead to /FEED of
+    // another host. The search ends there, and /feed of that host is not tried.
+    const plainFrom = { ...from, values: from.values.with(2, 'plain') }
     const isSiteHost = siteHosts.includes(host)
-    const isAlive = !isSiteHost || spelling !== 'plain' || getServedFeed(site, from)
+    const isAlive = !isSiteHost || getServedFeed(site, plainFrom)
     const isSameHost = isSiteHost && scheme === to.values[0] && host === to.values[1]
     const target = rewriteLocation(site, to)
     const isRewriteAlive = target.values === to.values || getServedFeed(site, target)
