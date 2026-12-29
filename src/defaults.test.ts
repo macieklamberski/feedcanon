@@ -1325,6 +1325,30 @@ describe('defaultParser', () => {
       expect(signature1).toBe(signature2)
     })
 
+    it('should neutralize feed dc:date in Atom feed signature', async () => {
+      const value1 = `
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <title>Test</title>
+          <dc:date>2024-12-30T10:00:00Z</dc:date>
+        </feed>
+      `
+      const value2 = `
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <title>Test</title>
+          <dc:date>2024-12-30T11:00:00Z</dc:date>
+        </feed>
+      `
+      const parsed1 = await parseOrThrow(value1)
+      const parsed2 = await parseOrThrow(value2)
+
+      const signature1 = defaultParser.getSignature(parsed1, 'https://example.com/feed.atom')
+      const signature2 = defaultParser.getSignature(parsed2, 'https://example.com/feed.atom')
+
+      expect(signature1).toBe(signature2)
+    })
+
     it('should neutralize channel dc:date in RDF feed signature', () => {
       const value1: DefaultParserResult = {
         format: 'rdf',

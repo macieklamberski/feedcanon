@@ -206,6 +206,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
         signature = createSignature(parsed.feed, [
           [parsed.feed, 'updated'],
           [parsed.feed, 'generator'],
+          [parsed.feed.dc, 'dates'],
           [selfLink, 'href'],
           [alternateLink, 'href'],
         ])
