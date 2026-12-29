@@ -8335,6 +8335,101 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should stop cleaning when three cleaned URLs redirect in a circle', async () => {
+        const value = 'https://example.com/a'
+        const expected = 'https://example.com/c'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/a': {
+              body,
+              url: 'https://example.com/b?doing_wp_cron=123',
+              redirects: [{ url: 'https://example.com/a', status: 301 }],
+            },
+            'https://example.com/b': {
+              body,
+              url: 'https://example.com/c?doing_wp_cron=123',
+              redirects: [{ url: 'https://example.com/b', status: 301 }],
+            },
+            'https://example.com/c': {
+              body,
+              url: 'https://example.com/a?doing_wp_cron=123',
+              redirects: [{ url: 'https://example.com/c', status: 301 }],
+            },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: stripWpCron,
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should try the next self URL when one repeats a cleaned form that failed', async () => {
+        const value = 'https://example.com/feed?doing_wp_cron=123'
+        const expected = 'https://feeds.example.org/blog'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed?doing_wp_cron=123': {
+              body,
+              headers: new Headers({ link: '<https://example.com/feed>; rel="self"' }),
+            },
+            'https://feeds.example.org/blog': { body },
+          }),
+          parser: createMockParser(expected),
+          cleanUrlFn: stripWpCron,
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should not upgrade an http URL to another https URL that was cleaned', async () => {
+        const value = 'http://example.com/feed?doing_wp_cron=123'
+        const expected = 'http://feeds.example.org/blog'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.com/feed?doing_wp_cron=123': { body },
+            'https://example.com/feed?doing_wp_cron=123': { body },
+            'http://feeds.example.org/blog': { body },
+          }),
+          parser: createMockParser(expected),
+          cleanUrlFn: stripWpCron,
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should follow a cleaned URL to a redirect target that a rewrite changes', async () => {
+        const value = 'https://track.example.org/click?url=https://example.com/feed'
+        const expected = 'https://new.example.com/feed'
+        const body = '<feed></feed>'
+        const hostRewrite: Rewrite = {
+          match: (url) => url.hostname === 'old.example.com',
+          rewrite: (url) => {
+            url.hostname = 'new.example.com'
+
+            return url
+          },
+        }
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://track.example.org/click?url=https://example.com/feed': { body },
+            'https://example.com/feed': {
+              body,
+              url: 'https://old.example.com/feed',
+              redirects: [{ url: 'https://example.com/feed', status: 301 }],
+            },
+            'https://new.example.com/feed': { body },
+          }),
+          parser: createMockParser(undefined),
+          cleanUrlFn: unwrapTracker,
+          rewrites: [hostRewrite],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should keep an https URL when only its cleaned http form serves the feed', async () => {
         const value = 'https://example.com/feed?doing_wp_cron=123'
         const body = '<feed></feed>'

@@ -845,8 +845,8 @@ const resolveCanonical = async (
 
     const targetUrl = getFetchedSourceUrl(cleanedResponse, cleanedUrl) ?? cleanedUrl
 
-    // A target the rewrites would change again undoes a rewrite, so the cleaned URL is kept.
-    if (rewriteUrl(targetUrl) !== targetUrl) {
+    // A target the rewrites turn into the cleaned URL undoes a rewrite, so the cleaned URL is kept.
+    if (targetUrl !== cleanedUrl && rewriteUrl(targetUrl) === cleanedUrl) {
       return createResult(cleanedUrl, cleanedResponse)
     }
 
@@ -931,11 +931,13 @@ const resolveCanonical = async (
     }
 
     // A self URL equal to the response URL is already verified, so the ones after it are not tried.
-    // Self URLs are cleaned, so one equal to it before the cleaning is the same URL.
-    const isInitialUrl = [initialResult.url, cleanUrl(initialResult.url)].includes(selfRequestUrl)
-
-    if (isInitialUrl && !isRejected(selfRequestUrl)) {
+    if (selfRequestUrl === initialResult.url && !isRejected(selfRequestUrl)) {
       break
+    }
+
+    // Its cleaned form failed already, and the http form must not replace a working https URL.
+    if (selfRequestUrl === cleanUrl(initialResult.url)) {
+      continue
     }
 
     if (await isOtherQuery(selfRequestUrl, initialResult)) {
