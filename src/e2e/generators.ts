@@ -160,7 +160,8 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
   return !isDirect || scheme.main === 'https' || scheme.answers.https !== 'serve'
 }
 
-// A site with two URLs of one feed. An ignored ?tag=news is no entry: only the first tier drops it.
+// A site with two URLs of one feed, or the same one twice when the feed has no other. An ignored
+// ?tag=news is no entry: only the first tier drops it.
 export const siteEntries = site.filter(isHttpsKept).chain((site) => {
   const served = locations.filter((location) => serve(site, location).status === 200)
   const entries = served.filter(({ query }) => site.isTagRead || !query)
