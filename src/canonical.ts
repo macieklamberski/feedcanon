@@ -546,6 +546,14 @@ const resolveCanonical = async (
     return parseHttpUrl(url)?.protocol === 'http:'
   }
 
+  // A URL kept after a redirect can carry the response of another request. Its own response, when
+  // the call has one, is the one that says how it is served.
+  const isResultOverHttps = (result: CanonicalResult): boolean => {
+    const response = comparedResponses.get(result.url) ?? result.response
+
+    return !isServedOverHttp(result.url) && !isServedOverHttp(response.url)
+  }
+
   // Its final URL, or the URL before its first temporary redirect, since a client keeps using the
   // URI it requested through a 302, 303 or 307.
   // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
@@ -988,9 +996,13 @@ const resolveCanonical = async (
     }
   }
 
-  const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
-    callQuietly(onError, error, { phase: 'probe', url: probeSourceUrl })
-  })
+  const probeFrom = (url: string): Promise<CanonicalResult | undefined> => {
+    return applyProbes(url, probes, testProbeCandidate, (error) => {
+      callQuietly(onError, error, { phase: 'probe', url })
+    })
+  }
+
+  const probeResult = await probeFrom(probeSourceUrl)
 
   if (isPresent(probeResult?.data)) {
     return probeResult
@@ -1197,15 +1209,9 @@ const resolveCanonical = async (
         return result
       }
 
-      // A URL kept after a redirect can carry the response of another request. Its own response,
-      // when the call has one, is the one that says how it is served.
-      const response = comparedResponses.get(result.url) ?? result.response
-
-      if (isServedOverHttp(result.url) || isServedOverHttp(response.url)) {
-        return
+      if (isResultOverHttps(result)) {
+        return result
       }
-
-      return result
     }
 
     const httpsUrl = upgradeScheme(winningUrl)
@@ -1253,6 +1259,20 @@ const resolveCanonical = async (
           }
 
           const httpsFinalResult = await testHttpsUrl(url)
+
+          if (
+            httpsFinalResult &&
+            isNullish(httpsFinalResult.data) &&
+            isSearchable(httpsFinalResult)
+          ) {
+            // The first cleaner form that serves the feed wins, unless that one ends on http and
+            // existsFn doesn't know it.
+            const cleanerResult = await searchFrom(httpsFinalResult)
+
+            if (isPresent(cleanerResult.data) || isResultOverHttps(cleanerResult)) {
+              return cleanerResult
+            }
+          }
 
           if (httpsFinalResult) {
             return httpsFinalResult
@@ -1302,6 +1322,19 @@ const resolveCanonical = async (
 
   if (isRejected(searchResult.url)) {
     return
+  }
+
+  // The winner can be a URL no probe has seen, such as the source without its www.
+  if (isNullish(searchResult.data) && searchResult.url !== probeSourceUrl) {
+    const winnerProbeResult = await probeFrom(searchResult.url)
+
+    if (isPresent(winnerProbeResult?.data)) {
+      return winnerProbeResult
+    }
+
+    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
+      searchResult = await searchFrom(winnerProbeResult)
+    }
   }
 
   return searchResult
