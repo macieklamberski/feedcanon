@@ -167,12 +167,13 @@ export const siteEntries = site.filter(isHttpsKept).chain((site) => {
 
   return fc.constantFrom(...entries).chain((entry) => {
     const sameFeed = entries.filter((other) => getFeed(site, other) === getFeed(site, entry))
+    const others = sameFeed.filter((other) => other !== entry)
 
     return fc.record({
       site: fc.constant(site),
       feed: fc.constant(getFeed(site, entry)),
       entryUrl: fc.constant(composeUrl(entry)),
-      otherEntryUrl: fc.constantFrom(...sameFeed.map(composeUrl)),
+      otherEntryUrl: fc.constantFrom(...(others.length > 0 ? others : sameFeed).map(composeUrl)),
     })
   })
 })
