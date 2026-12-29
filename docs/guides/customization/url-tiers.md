@@ -14,7 +14,7 @@ Default tiers:
 4. **Tier 4**: Keep www and trailing slash, keep query
 
 ::: info
-In addition to the structural tiers, you can plug extra cleaning into the `cleanUrlFn` option in `FindCanonicalOptions`: strip tracking params, unwrap redirect wrappers, or apply any custom rewrite. It runs on every response URL before candidates are generated, so the cleanup stays consistent across all tiers, and on self URLs before they are fetched. The [urlpurify](https://github.com/macieklamberski/urlpurify) package provides ready-made functions for this.
+In addition to the structural tiers, you can plug extra cleaning into the `cleanUrlFn` option in `FindCanonicalOptions`: strip tracking params, unwrap redirect wrappers, or apply any custom rewrite. It runs on every response URL before candidates are generated, so the cleanup stays consistent across all tiers, and on self URLs before they are fetched. The [urlpurifier](https://github.com/macieklamberski/urlpurifier) package provides ready-made functions for this.
 :::
 
 ## Normalization Options
@@ -79,16 +79,20 @@ Clean tracking params before candidate generation (at the top level, not per-tie
 
 ```typescript
 import { findCanonical } from 'feedcanon'
-import { stripTrackingParams } from 'urlpurify'
+import { knownTrackingParams, stripTrackingParams } from 'urlpurifier'
 
 const url = await findCanonical('https://example.com/feed', {
-  cleanUrlFn: stripTrackingParams,
+  cleanUrlFn: (url) => {
+    return stripTrackingParams(url, knownTrackingParams)
+  },
   tiers: [
     { stripWww: true, stripTrailingSlash: true },
     { stripTrailingSlash: true },
   ],
 })
 ```
+
+Without the `knownTrackingParams` list, `stripTrackingParams` keeps campaign tags such as `utm_source`.
 
 A `cleanUrlFn` that returns a blank string rejects the URL. Feedcanon treats it as a URL that doesn't serve the feed: it is never returned, and another URL that served the feed is used. When every URL that served it is rejected, `findCanonical` returns `undefined`.
 

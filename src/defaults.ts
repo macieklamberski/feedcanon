@@ -7,7 +7,7 @@ import {
   getOrigin,
   isRelation,
   type NormalizeOptions,
-  parseHttpUrl,
+  parseLocation,
   t,
 } from 'trousse'
 import locales from './locales.json' with { type: 'json' }
@@ -100,8 +100,7 @@ export const defaultFetch: FetchFn = async (url, options) => {
     redirects.push({ url: requestUrl, status: response.status })
     await response.body?.cancel()
     // A redirect is followed only to another http or https URL, never to data: or file:.
-    // biome-ignore lint/plugin/noUrlHookBypass: A redirect target is resolved as the server sent it, never repaired.
-    const locationUrl = parseHttpUrl(location, requestUrl)
+    const locationUrl = parseLocation(location, requestUrl)
 
     if (!locationUrl) {
       throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
@@ -164,12 +163,10 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
 
     return hooks.resolveUrl(href, xmlBaseUrl)
   },
-  hasItems: (parsed) => {
-    if (parsed.format === 'atom') {
-      return !!parsed.feed.entries?.length
-    }
+  getItemCount: (parsed) => {
+    const items = parsed.format === 'atom' ? parsed.feed.entries : parsed.feed.items
 
-    return !!parsed.feed.items?.length
+    return items?.length ?? 0
   },
   getSignature: (parsed, responseUrl, comparedUrls = []) => {
     // Neutralize dynamic fields before generating signature to ensure feeds that differ only in
@@ -214,6 +211,7 @@ export const defaultParser: ParserAdapter<DefaultParserResult> = {
         signature = createSignature(parsed.feed, [
           [parsed.feed, 'updated'],
           [parsed.feed, 'generator'],
+          [parsed.feed.dc, 'dates'],
           [selfLink, 'href'],
           [alternateLink, 'href'],
         ])
