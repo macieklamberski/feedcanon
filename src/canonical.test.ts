@@ -3202,6 +3202,7 @@ describe('findCanonical', () => {
           const options = toOptions({
             fetchFn: createMockFetch({
               'https://www.example.com/feed?doing_wp_cron=123': { body: emptyBody },
+              'https://www.example.com/feed': { body: emptyBody },
               'https://example.com/feed': { body: emptyBody },
             }),
             parser: defaultParser,
