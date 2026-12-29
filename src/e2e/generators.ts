@@ -387,7 +387,8 @@ const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): 
   const { url: endUrl = '', redirects = [] } = serve({ ...site, redirectHash: '' }, start) ?? {}
   const chain = [...redirects.map(({ url }) => url), endUrl]
   const cleanedEndUrl = isCleaned ? cleanUrlFn(endUrl) : endUrl
-  const cleanedEnds = isServedDirectly(site, cleanedEndUrl) ? [cleanedEndUrl] : []
+  const isCleanedKept = cleanedEndUrl !== endUrl && isServedDirectly(site, cleanedEndUrl)
+  const cleanedEnds = isCleanedKept ? [cleanedEndUrl] : []
   const ends = isCleaned && isEndHidden(site, chain) ? cleanedEnds : [cleanedEndUrl, endUrl]
 
   return feedUrls.filter((url) => {
