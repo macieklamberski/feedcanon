@@ -26,7 +26,8 @@ const urlDelimiterRegex = /[\s"'<>\\}]/g
 // the parser skips any further slashes before the host.
 const relativeAuthorityRegex = /[^/?#\s"'<>\\}]*[/?#]?/y
 const schemeAuthorityRegex = /\/*[^/?#\s"'<>\\}]*[/?#]?/y
-// Once the feed's own URLs are rewritten, any scheme left is on a URL of another host.
+// Once the feed's own URLs are rewritten, any scheme left is on a URL of another host, or on a URL
+// nested in another one.
 const foreignSchemeRegex = /https?:(?=\/\/)/gi
 // Strips a trailing slash from any URL or root-relative path before a quote or query. Static and
 // linear (the prior ReDoS lived only in the per-host pattern, now removed).
