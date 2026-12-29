@@ -85,17 +85,17 @@ describe('findCanonical on random sites', () => {
     await fc.assert(property, runOptions)
   })
 
-  // Left out for an open bug: an entered URL with a # part. Its forms are looked up with the # part,
-  // so a stored one is not found.
   it('should return a stored URL when a form of the entered one or its end is stored', async () => {
     const property = fc.property(siteEntries, async (entry) => {
       const { site, entryUrl, promisedUrls, unrelatedUrls } = entry
 
       fc.pre(promisedUrls.length > 0)
 
-      const foundUrl = await find(site, entryUrl, [...promisedUrls, ...unrelatedUrls])
+      const knownUrls = [...promisedUrls, ...unrelatedUrls]
+      const foundUrl = await find(site, entryUrl, knownUrls)
 
       expect(promisedUrls).toContain(foundUrl)
+      expect(await find(site, `${entryUrl}#top`, knownUrls)).toBe(foundUrl)
     })
 
     await fc.assert(property, runOptions)

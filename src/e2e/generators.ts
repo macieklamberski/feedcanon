@@ -384,12 +384,8 @@ const isSameAddress = (url: string, otherUrl: string): boolean => {
 const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): Array<string> => {
   const { isCleaned } = site.hooks
   const start = rewriteLocation(site, entry)
-  const { url: endUrl = '', redirects = [] } = serve({ ...site, redirectHash: '' }, start) ?? {}
-  const chain = [...redirects.map(({ url }) => url), endUrl]
-  const cleanedEndUrl = isCleaned ? cleanUrlFn(endUrl) : endUrl
-  const isCleanedKept = cleanedEndUrl !== endUrl && isServedDirectly(site, cleanedEndUrl)
-  const cleanedEnds = isCleanedKept ? [cleanedEndUrl] : []
-  const ends = isCleaned && isEndHidden(site, chain) ? cleanedEnds : [cleanedEndUrl, endUrl]
+  const { url: endUrl = '' } = serve({ ...site, redirectHash: '' }, start) ?? {}
+  const ends = [endUrl, isCleaned ? cleanUrlFn(endUrl) : endUrl]
 
   return feedUrls.filter((url) => {
     const isForm = isSameForm(url, composeUrl(start))
@@ -398,13 +394,6 @@ const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): 
 
     return (isForm || isEnd) && !isRewritten && isServedDirectly(site, url)
   })
-}
-
-// Left out for an open bug: a stored end URL when a tracked URL on the way to it, or the end URL
-// itself, has a cleaned form that serves the feed. The cleaned form takes over and hides the end,
-// and one that redirects permanently is hidden too.
-const isEndHidden = (site: Site, chain: Array<string>): boolean => {
-  return chain.some((url) => cleanUrlFn(url) !== url && isServed(site, cleanUrlFn(url)))
 }
 
 // Which URLs of a feed end on one: only the first tier drops an ignored ?tag=news, only cleanUrlFn
