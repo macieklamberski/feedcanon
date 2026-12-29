@@ -21,7 +21,20 @@ The second argument, `FetchFnOptions`, carries the method, the headers and a str
 
 The default fetch follows up to 20 redirects itself and lists each one in the response's `redirects` field. Feedcanon reads that list to decide which URL to keep. A 301 or 308 is a permanent move, so the target replaces the URL that was requested. A 302, 303 or 307 is temporary, so Feedcanon keeps the URL from before that redirect.
 
-A custom `fetchFn` can fill `redirects` the same way. Without it, Feedcanon uses the final `url` whatever the redirect status was.
+A custom `fetchFn` can fill `redirects` the same way. Each entry holds the URL that was requested and the status it answered with, in the order they happened. The final URL goes in `url`, not in the list:
+
+```typescript
+{
+  url: 'https://cdn.example.com/feed.xml',
+  redirects: [
+    { url: 'https://example.com/feed', status: 301 },
+    { url: 'https://example.com/feed.xml', status: 302 },
+  ],
+  // The status, headers and body of the final response.
+}
+```
+
+Feedcanon keeps `https://example.com/feed.xml` here. Leave `redirects` out when your HTTP client does not report the statuses, and Feedcanon uses the final `url`. An empty list says there was no redirect.
 
 ::: details Redirect chains
 - **The `redirects` field** lists each redirect as the URL that was requested and the status it returned, typed as `FetchFnRedirect`.
