@@ -1747,6 +1747,8 @@ describe('findCanonical', () => {
           'http://example.com/feed#latest',
           'https://example.com/feed',
           'https://cdn.example.com/p?id=5&b=1',
+          'https://cdn.example.com/p',
+          'https://cdn.example.com/p?b=1&id=5',
         ]
         const body = '<feed></feed>'
         const fetchCalls: Array<string> = []
