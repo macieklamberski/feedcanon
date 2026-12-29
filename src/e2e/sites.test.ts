@@ -4,7 +4,7 @@ import { findCanonical } from '../canonical.js'
 import { wordpressProbe } from '../probes/wordpress.js'
 import type { ExistsFn } from '../types.js'
 import { runOptions } from './constants.js'
-import { cleanUrlFn, composeFetch, isServedDirectly, type Site, siteEntries } from './generators.js'
+import { cleanUrlFn, composeFetch, isSameForm, type Site, siteEntries } from './generators.js'
 
 // A search that passes maxHops ends early, and the sites chain up to five redirects per URL.
 const maxHops = 1000
@@ -37,8 +37,10 @@ describe('findCanonical on random sites', () => {
 
   it('should return a URL that serves the feed', async () => {
     const property = fc.property(siteEntries, async ({ site, feed, entryUrl }) => {
-      const response = await composeFetch(site)(await find(site, entryUrl))
+      const canonicalUrl = await find(site, entryUrl)
+      const response = await composeFetch(site)(canonicalUrl)
 
+      expect(canonicalUrl).not.toContain('#')
       expect(response.status).toBe(200)
       expect(response.body).toContain(`<title>${feed}</title>`)
     })
@@ -58,16 +60,16 @@ describe('findCanonical on random sites', () => {
     const property = fc.property(siteEntries, async ({ site, entryUrl }) => {
       const canonicalUrl = await find(site, entryUrl)
       const cleanedUrl = cleanUrlFn(canonicalUrl)
-      const isCleanedServed = isServedDirectly(await composeFetch(site)(cleanedUrl))
+      const { status } = await composeFetch(site)(cleanedUrl)
 
-      expect(cleanedUrl !== canonicalUrl && isCleanedServed).toBe(false)
+      expect(cleanedUrl !== canonicalUrl && status === 200).toBe(false)
     })
 
     await fc.assert(property, runOptions)
   })
 
-  // Left out for an open bug, not by design: an entered URL with a # part. The forms of a URL left
-  // through a redirect are looked up with its # part, so a stored form is not found.
+  // Left out for an open bug: an entered URL with a # part. Its forms are looked up with the # part,
+  // so a stored one is not found.
   it('should return a stored URL when a form of the entered one or its end is stored', async () => {
     const property = fc.property(siteEntries, async (entry) => {
       const { site, entryUrl, storedUrls, unrelatedUrls } = entry
@@ -78,6 +80,20 @@ describe('findCanonical on random sites', () => {
       const existsFn: ExistsFn = (url) => (knownUrls.includes(url) ? { url } : undefined)
 
       expect(storedUrls).toContain(await find(site, entryUrl, existsFn))
+    })
+
+    await fc.assert(property, runOptions)
+  })
+
+  it('should return a stored URL when it is a form of the canonical URL', async () => {
+    const property = fc.property(siteEntries, async (entry) => {
+      const { site, entryUrl, relatedUrls, unrelatedUrls } = entry
+      const canonicalUrl = await find(site, entryUrl)
+      const storedUrl = relatedUrls.find((url) => isSameForm(url, canonicalUrl))
+      const knownUrls = [storedUrl, ...unrelatedUrls]
+      const existsFn: ExistsFn = (url) => (knownUrls.includes(url) ? { url } : undefined)
+
+      expect(await find(site, entryUrl, existsFn)).toBe(`${storedUrl}`)
     })
 
     await fc.assert(property, runOptions)

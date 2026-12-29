@@ -190,32 +190,40 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
   return !isDirect || scheme.main === 'https' || scheme.answers.https !== 'serve'
 }
 
-// Left out: a cleaned URL that is a 404 on one path and redirects to the tracked main URL on others.
-// The forms the tiers make of a tracked URL are not cleaned, so its feed stays on two URLs.
+// Left out: a site where some cleaned URLs are a 404 and others redirect to the tracked main URL.
+// The forms the tiers make of a tracked URL are not cleaned, and a tracked URL whose cleaned form is
+// a 404 leads to no other cleaned URL that works.
 const isCleanedUrlSettled = ({ isDirect, parts }: Site): boolean => {
   const { main, answers } = parts[4]
 
   return !isDirect || !main || answers[''] !== 'missing'
 }
 
-const isSameForm = (url: string, otherUrl: string): boolean => {
+export const isSameForm = (url: string, otherUrl: string): boolean => {
   return url.replace(formRegex, '') === otherUrl.replace(formRegex, '')
 }
 
-// The URLs existsFn is sure to be asked about, out of the URLs of one feed: forms of the entered URL
-// and the URL it ends on. None when all of them redirect permanently.
-// Left out: a stored URL that redirects permanently, which only some searches return, and an end URL
-// with a tracking parameter, which no search asks about once its cleaned form serves the feed.
-// Left out for an open bug, not by design: the end URL of a chain with a tracking parameter before
-// it. A cleaned URL that serves the feed itself hides where the chain ended.
+// Left out for an open bug: a stored end URL when a tracked URL on the way to it, or the end URL
+// itself, has a cleaned form that serves the feed. The cleaned form takes over and hides the end.
+const isEndHidden = (site: Site, chain: Array<string>): boolean => {
+  return locations.some((location) => {
+    const url = composeUrl(location)
+    const isCleaned = chain.some((other) => other !== url && cleanUrlFn(other) === url)
+
+    return isCleaned && isServedDirectly(serve(site, location))
+  })
+}
+
+// The URLs of a feed existsFn is sure to be asked about: forms of the entered URL and the URL it
+// ends on. A form that redirects permanently is left out, since it is returned only as a form of
+// the canonical URL.
 const getStorableUrls = (site: Site, entry: Location, sameFeed: Array<Location>): Array<string> => {
   const { url: endUrl, redirects = [] } = serve({ ...site, redirectHash: '' }, entry)
-  const chain = [...redirects.map(({ url }) => url), endUrl]
-  const isTracked = chain.some((url) => cleanUrlFn(url) !== url)
+  const isHidden = isEndHidden(site, [...redirects.map(({ url }) => url), endUrl])
   const direct = sameFeed.filter((other) => isServedDirectly(serve(site, other))).map(composeUrl)
 
   return direct.filter((url) => {
-    return isSameForm(url, composeUrl(entry)) || (url === endUrl && !isTracked)
+    return isSameForm(url, composeUrl(entry)) || (url === endUrl && !isHidden)
   })
 }
 
@@ -232,9 +240,8 @@ export const siteEntries = site
       const feed = getFeed(site, entry)
       const sameFeed = entries.filter((other) => getFeed(site, other) === feed)
       const others = sameFeed.filter((other) => other !== entry)
-      const unrelated = locations.filter((other) => {
-        return !served.includes(other) || getFeed(site, other) !== feed
-      })
+      const related = served.filter((other) => getFeed(site, other) === feed)
+      const unrelated = locations.filter((other) => !related.includes(other))
 
       return fc.record({
         site: fc.constant(site),
@@ -242,6 +249,7 @@ export const siteEntries = site
         entryUrl: fc.constant(composeUrl(entry)),
         otherEntryUrl: fc.constantFrom(...(others.length > 0 ? others : sameFeed).map(composeUrl)),
         storedUrls: fc.subarray(getStorableUrls(site, entry, sameFeed)),
+        relatedUrls: fc.shuffledSubarray(related.map(composeUrl), { minLength: related.length }),
         unrelatedUrls: fc.constant(unrelated.map(composeUrl)),
       })
     })
