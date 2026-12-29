@@ -174,6 +174,7 @@ When bodies differ (e.g., timestamps, cache headers in content), Feedcanon falls
 - Volatile fields are left out: `lastBuildDate`, `pubDate`, `link`, `generator` and `dc:date` in RSS, `updated`, `generator` and the alternate link in Atom, `link` and `dc:date` in RDF, `feed_url` and `home_page_url` in JSON Feed
 - The self link is cleared
 - URLs on the feed's own host or on the site's host are reduced to their path, so differences in protocol, `www` or trailing slash do not count
+- URLs on other hosts lose only their protocol, since some feeds write those links with the protocol of the request
 - Feeds on two different hosts also match when they link the same URLs and their links to those hosts or to the site's host differ only in protocol, `www` or trailing slash. Feeds that link each other's host do not, unless that host is the one their site link names
 
 If signatures match, the feeds are considered equivalent even if the raw content differs.

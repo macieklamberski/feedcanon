@@ -26,9 +26,11 @@ const urlDelimiterRegex = /[\s"'<>\\}]/g
 // the parser skips any further slashes before the host.
 const relativeAuthorityRegex = /[^/?#\s"'<>\\}]*[/?#]?/y
 const schemeAuthorityRegex = /\/*[^/?#\s"'<>\\}]*[/?#]?/y
+// Once the feed's own URLs are rewritten, any scheme left is on a URL of another host.
+const foreignSchemeRegex = /https?:(?=\/\/)/gi
 // Strips a trailing slash from any URL or root-relative path before a quote or query. Static and
 // linear (the prior ReDoS lived only in the per-host pattern, now removed).
-const trailingSlashRegex = /("(?:https?:\/\/|\/)[^"]+)\/([?"])/g
+const trailingSlashRegex = /("\/[^"]+)\/([?"])/g
 // A percent-encoded URL sits in a query, so it also ends at the next `&`.
 const encodedUrlRegex = /https?%3A%2F%2F[^\s"'<>\\&]*/gi
 
@@ -51,7 +53,8 @@ const neutralizeHost = (url: string): string | undefined => {
 
 // Rewrites each URL on the hosts of the given URLs to one form, so content differing only in
 // scheme, www, trailing slash or host casing produces identical output. The host is dropped,
-// leaving a root-relative URL, unless isHostKept is set.
+// leaving a root-relative URL, unless isHostKept is set. A URL on another host loses its scheme,
+// since a feed can write such a link with the scheme of the request.
 export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = false): string => {
   // Each URL is located by scanning for the scheme and parsed with the URL API for host
   // comparison, so a feed-supplied host is never interpolated into a pattern.
@@ -112,5 +115,5 @@ export const neutralizeUrls = (text: string, urls: Array<string>, isHostKept = f
 
   result += decodedText.slice(lastIndex)
 
-  return result.replace(trailingSlashRegex, '$1$2')
+  return result.replace(foreignSchemeRegex, '').replace(trailingSlashRegex, '$1$2')
 }
