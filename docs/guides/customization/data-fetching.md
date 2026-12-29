@@ -23,6 +23,54 @@ The default fetch follows up to 20 redirects itself and lists each one in the re
 
 A custom `fetchFn` can fill `redirects` the same way. Without it, Feedcanon uses the final `url` whatever the redirect status was.
 
+Each entry holds the URL that was requested and the status it answered with, in the order they happened. The final URL goes in `url`, not in the list. A feed that moved for good and then redirects to a CDN for now looks like this:
+
+```typescript
+{
+  url: 'https://cdn.example.com/feed.xml',
+  redirects: [
+    { url: 'https://example.com/feed', status: 301 },
+    { url: 'https://example.com/feed.xml', status: 302 },
+  ],
+  // The status, headers and body of the final response.
+}
+```
+
+Feedcanon keeps `https://example.com/feed.xml` here. This `fetchFn` follows redirects by hand to fill the list:
+
+```typescript
+import { findCanonical } from 'feedcanon'
+
+const url = await findCanonical('https://example.com/feed', {
+  fetchFn: async (url) => {
+    const redirects = []
+    let requestUrl = url
+
+    while (redirects.length <= 20) {
+      const response = await fetch(requestUrl, { redirect: 'manual' })
+      const location = response.headers.get('location')
+
+      if (![301, 302, 303, 307, 308].includes(response.status) || !location) {
+        return {
+          url: requestUrl,
+          status: response.status,
+          headers: response.headers,
+          body: await response.text(),
+          redirects,
+        }
+      }
+
+      redirects.push({ url: requestUrl, status: response.status })
+      requestUrl = new URL(location, requestUrl).href
+    }
+
+    throw new Error('Too many redirects')
+  },
+})
+```
+
+Leave `redirects` out when your HTTP client does not report the statuses. An empty list says there was no redirect.
+
 ::: details Redirect chains
 - **The `redirects` field** lists each redirect as the URL that was requested and the status it returned, typed as `FetchFnRedirect`.
 - **A temporary redirect** keeps the URL from before it, even when the chain moves on from there. A chain of 301 and then 302 ends on the 301 target.

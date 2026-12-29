@@ -5,6 +5,7 @@ import {
   composeUrlHooks,
   createUrlSpellings,
   createUrlVariants,
+  getKeptUrl,
   getWwwPair,
   isFiniteNumber,
   isFunction,
@@ -53,8 +54,6 @@ type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
   hooks: ComposedUrlHooks
   cleanServedUrl: ComposedUrlHooks['cleanUrl'] // cleanUrlFn alone, so resolveUrlFn edits nothing
 }
-
-const permanentRedirectStatuses = [301, 308]
 
 // createUrlVariants gives a subdomain its www. form only when the URL is spelled with one, and a
 // caller can have the feed stored under that form.
@@ -528,17 +527,6 @@ const resolveCanonical = async (
     return parseHttpUrl(url)?.protocol === 'http:'
   }
 
-  // Its final URL, or the URL before its first temporary redirect, since a client keeps using the
-  // URI it requested through a 302, 303 or 307.
-  // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
-  const getKeptUrl = (response: FetchFnResponse): string => {
-    const temporaryRedirect = response.redirects?.find((redirect) => {
-      return !permanentRedirectStatuses.includes(redirect.status)
-    })
-
-    return temporaryRedirect?.url ?? response.url
-  }
-
   // A response URL that is not http(s), such as the blank one of a fetchFn that reports none, is
   // not refused: the URL that was requested stands in for it.
   const isRefusedUrl = (url: string): boolean => {
@@ -559,7 +547,7 @@ const resolveCanonical = async (
       return isRejected(requestUrl) ? undefined : requestUrl
     }
 
-    const sourceUrl = parseHttpHref(getKeptUrl(response))
+    const sourceUrl = parseHttpHref(getKeptUrl(requestUrl, response))
 
     if (!sourceUrl) {
       return
@@ -611,7 +599,7 @@ const resolveCanonical = async (
       return
     }
 
-    if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(response))) {
+    if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(url, response))) {
       return
     }
 
