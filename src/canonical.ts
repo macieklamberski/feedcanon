@@ -5,6 +5,7 @@ import {
   composeUrlHooks,
   createUrlSpellings,
   createUrlVariants,
+  getKeptUrl,
   getWwwPair,
   isFiniteNumber,
   isFunction,
@@ -26,6 +27,7 @@ import type {
   FetchFnResponse,
   FindCanonicalOptions,
   ParserAdapter,
+  Tier,
 } from './types.js'
 import { getLinkHeaderSelfUrl } from './utils/links.js'
 import { applyProbes, applyRewrites } from './utils/urls.js'
@@ -53,7 +55,12 @@ type ResolveOptions = FindCanonicalOptions<any, FetchFnResponse, unknown> & {
   cleanServedUrl: ComposedUrlHooks['cleanUrl'] // cleanUrlFn alone, so resolveUrlFn edits nothing
 }
 
-const permanentRedirectStatuses = [301, 308]
+const fragmentRegex = /#.*$/s
+
+// A tier spread from the default options holds both names, so either one turns it off.
+const isFragmentKept = (tier: Tier): boolean => {
+  return tier.stripHash === false || tier.stripFragment === false
+}
 
 // createUrlVariants gives a subdomain its www. form only when the URL is spelled with one, and a
 // caller can have the feed stored under that form.
@@ -274,6 +281,12 @@ const resolveCanonical = async (
     return parseHttpUrl(url)?.href
   }
 
+  // The href of a URL a response is served or kept under. A fetchFn can carry the fragment of the
+  // requested URL over to it, and the same feed would then count as two URLs.
+  const parseServedHref = (url: string): string | undefined => {
+    return parseHttpHref(tiers.some(isFragmentKept) ? url : url.replace(fragmentRegex, ''))
+  }
+
   // Phase 1: Initial fetch.
   const initialRequestUrls: Array<string> = []
 
@@ -361,7 +374,7 @@ const resolveCanonical = async (
     return
   }
 
-  const initialResponseUrlRaw = parseHttpHref(initialResponse.url)
+  const initialResponseUrlRaw = parseServedHref(initialResponse.url)
 
   if (!initialResponseUrlRaw) {
     return
@@ -554,17 +567,6 @@ const resolveCanonical = async (
     return !isServedOverHttp(result.url) && !isServedOverHttp(response.url)
   }
 
-  // Its final URL, or the URL before its first temporary redirect, since a client keeps using the
-  // URI it requested through a 302, 303 or 307.
-  // See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4.
-  const getKeptUrl = (response: FetchFnResponse): string => {
-    const temporaryRedirect = response.redirects?.find((redirect) => {
-      return !permanentRedirectStatuses.includes(redirect.status)
-    })
-
-    return temporaryRedirect?.url ?? response.url
-  }
-
   // A response URL that is not http(s), such as the blank one of a fetchFn that reports none, is
   // not refused: the URL that was requested stands in for it.
   const isRefusedUrl = (url: string): boolean => {
@@ -579,13 +581,13 @@ const resolveCanonical = async (
     response: FetchFnResponse,
     requestUrl: string,
   ): string | undefined => {
-    const finalUrl = parseHttpHref(response.url)
+    const finalUrl = parseServedHref(response.url)
 
     if (finalUrl === requestUrl) {
       return isRejected(requestUrl) ? undefined : requestUrl
     }
 
-    const sourceUrl = parseHttpHref(getKeptUrl(response))
+    const sourceUrl = parseServedHref(getKeptUrl(requestUrl, response))
 
     if (!sourceUrl) {
       return
@@ -652,7 +654,7 @@ const resolveCanonical = async (
       return
     }
 
-    if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(response))) {
+    if (isRefusedUrl(response.url) || isRefusedUrl(getKeptUrl(url, response))) {
       return
     }
 
@@ -764,7 +766,7 @@ const resolveCanonical = async (
 
     // A response kept under the URL before a temporary redirect was served by its final URL too.
     // A final URL existsFn knows wins, so a feed stored under it is not stored twice.
-    const finalUrl = parseHttpHref(result.response.url)
+    const finalUrl = parseServedHref(result.response.url)
 
     if (!finalUrl) {
       return result
@@ -1125,12 +1127,10 @@ const resolveCanonical = async (
     const candidateUrls = new Set<string>()
 
     for (const { stripHash, stripProtocol, ...tier } of tiers) {
-      // A tier spread from the default options holds both names, so either one turns it off.
-      const isFragmentKept = stripHash === false || tier.stripFragment === false
       const normalizeOptions = {
         ...tier,
         stripScheme: tier.stripScheme ?? stripProtocol,
-        stripFragment: !isFragmentKept && (stripHash ?? tier.stripFragment),
+        stripFragment: !isFragmentKept({ ...tier, stripHash }) && (stripHash ?? tier.stripFragment),
       }
 
       for (const url of baseUrls) {
@@ -1245,7 +1245,7 @@ const resolveCanonical = async (
       }
 
       for (const endUrl of endUrls) {
-        const finalUrl = parseHttpHref(endUrl)
+        const finalUrl = parseServedHref(endUrl)
 
         if (!finalUrl) {
           continue

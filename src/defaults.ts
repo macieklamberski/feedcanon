@@ -2,16 +2,13 @@ import { parseFeed } from 'feedsmith'
 import {
   composeUrlHooks,
   createAcceptHeader,
+  createFetchFn,
   feedMimeTypes,
   genericFeedMimeTypes,
-  getOrigin,
   isRelation,
   type NormalizeOptions,
-  parseLocation,
-  t,
 } from 'trousse'
-import locales from './locales.json' with { type: 'json' }
-import type { DefaultParserResult, FetchFn, FetchFnRedirect, ParserAdapter, Tier } from './types.js'
+import type { DefaultParserResult, FetchFn, ParserAdapter, Tier } from './types.js'
 import { createSignature, neutralizeUrls } from './utils/signatures.js'
 
 export const defaultNormalizeOptions: NormalizeOptions = {
@@ -32,101 +29,8 @@ export const defaultNormalizeOptions: NormalizeOptions = {
 
 // See: https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1.
 const defaultAccept = createAcceptHeader([...feedMimeTypes, ...genericFeedMimeTypes])
-const redirectStatuses = [301, 302, 303, 307, 308]
-const maxRedirects = 20
-const requestBodyHeaders = [
-  'content-encoding',
-  'content-language',
-  'content-length',
-  'content-location',
-  'content-type',
-]
-const credentialHeaders = ['authorization', 'cookie', 'proxy-authorization']
-const postToGetStatuses = [301, 302]
 
-// findCanonical needs the status of every redirect, which fetch hides when it follows them, so
-// redirects are followed here, by the same rules fetch applies.
-// See: https://fetch.spec.whatwg.org/#http-redirect-fetch.
-export const defaultFetch: FetchFn = async (url, options) => {
-  const signal = AbortSignal.timeout(30_000)
-  const redirects: Array<FetchFnRedirect> = []
-  let requestUrl = url
-  let method = options?.method ?? 'GET'
-  let body = options?.body
-  const headers = new Headers(options?.headers)
-
-  if (!headers.has('accept')) {
-    headers.set('accept', defaultAccept)
-  }
-
-  while (true) {
-    const response = await fetch(requestUrl, {
-      method,
-      headers,
-      body,
-      signal,
-      redirect: 'manual',
-    })
-
-    // A browser hides a manual redirect behind an opaque response without a status or Location,
-    // so the request is repeated with fetch following redirects. Their statuses stay unknown.
-    if (response.type === 'opaqueredirect') {
-      const followedResponse = await fetch(requestUrl, { method, headers, body, signal })
-
-      return {
-        headers: followedResponse.headers,
-        body: await followedResponse.text(),
-        url: followedResponse.url,
-        status: followedResponse.status,
-      }
-    }
-
-    const location = response.headers.get('location')
-
-    if (!redirectStatuses.includes(response.status) || !location) {
-      return {
-        headers: response.headers,
-        body: await response.text(),
-        url: response.url,
-        status: response.status,
-        redirects,
-      }
-    }
-
-    if (redirects.length === maxRedirects) {
-      throw new TypeError(t(locales.errors.tooManyRedirects, { url }))
-    }
-
-    redirects.push({ url: requestUrl, status: response.status })
-    await response.body?.cancel()
-    // A redirect is followed only to another http or https URL, never to data: or file:.
-    const locationUrl = parseLocation(location, requestUrl)
-
-    if (!locationUrl) {
-      throw new TypeError(t(locales.errors.redirectToNonHttpUrl, { url }))
-    }
-
-    // Credentials for one origin never reach another.
-    if (locationUrl.origin !== getOrigin(requestUrl)) {
-      for (const name of credentialHeaders) {
-        headers.delete(name)
-      }
-    }
-
-    requestUrl = locationUrl.href
-
-    const isPostToGet = method === 'POST' && postToGetStatuses.includes(response.status)
-
-    if ((response.status === 303 && method !== 'HEAD') || isPostToGet) {
-      method = 'GET'
-      body = undefined
-
-      for (const name of requestBodyHeaders) {
-        headers.delete(name)
-      }
-    }
-  }
-}
+export const defaultFetch: FetchFn = createFetchFn({ accept: defaultAccept, timeout: 30_000 })
 
 const retrieveSelfLink = (parsed: DefaultParserResult) => {
   switch (parsed.format) {
