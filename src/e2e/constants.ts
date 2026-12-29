@@ -1,13 +1,11 @@
+import assert from 'node:assert/strict'
 import type * as fc from 'fast-check'
 
 // Zero runs would pass without checking a single site.
 const parseSetting = (value: string): number => {
   const number = Number(value)
 
-  if (!Number.isInteger(number) || number < 1) {
-    // biome-ignore lint/plugin/noLiteralErrorMessage: Only a test run prints this message.
-    throw new Error(`Expected a whole number above 0, got "${value}"`)
-  }
+  assert(Number.isInteger(number) && number > 0, `Expected a whole number above 0, got "${value}"`)
 
   return number
 }
