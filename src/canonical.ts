@@ -77,6 +77,19 @@ const addWww = (url: string): string => {
   return parsed?.href ?? url
 }
 
+// A URL without the parts a server's redirects often change along the way, its query normalized.
+const getComparableUrl = (url: string): string => {
+  return normalizeUrl(url, {
+    stripScheme: true,
+    stripWww: true,
+    stripTrailingSlash: true,
+    stripFragment: true,
+    sortQueryParams: true,
+    stripEmptyQuery: true,
+    normalizeEncoding: true,
+  })
+}
+
 // Overload 1: Default DefaultParserResult, parser optional.
 export function findCanonical<
   TResponse extends FetchFnResponse = FetchFnResponse,
@@ -208,6 +221,7 @@ const resolveCanonical = async (
     tiers = defaultTiers,
     rewrites = [],
     probes = [],
+    minItems: minItemsOption,
     maxHops: maxHopsOption,
     onFetch,
     onMatch,
@@ -246,6 +260,8 @@ const resolveCanonical = async (
 
     return rejections[url]
   }
+
+  const minItems = isFiniteNumber(minItemsOption) ? minItemsOption : 1
 
   // Infinity would never run out, so only a finite number replaces the default.
   let maxHops = 20
@@ -419,6 +435,7 @@ const resolveCanonical = async (
   // See: https://www.w3.org/TR/websub/#discovery.
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
+  let itemCount: number | undefined
   const joinedUrls: Array<string | undefined> = []
 
   const joinUrl: typeof hooks.resolveUrl = (url, baseUrl) => {
@@ -431,12 +448,14 @@ const resolveCanonical = async (
 
   try {
     feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl, joinUrl)
+    itemCount = parser.getItemCount?.(initialResponseFeed)
   } catch (error) {
     callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
 
     return
   }
 
+  const hasFewItems = isPresent(itemCount) && itemCount < minItems
   const resolvedHeaderSelfUrl = hooks.resolveUrl(linkHeaderSelfUrl, initialBaseUrl)
   // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
   const resolvedFeedSelfUrl = joinedUrls.includes(feedSelfUrl)
@@ -589,13 +608,28 @@ const resolveCanonical = async (
     { url: initialRequestUrl, response: initialResponse, feed: initialResponseFeed },
   ]
 
+  // A server can add a query itself, such as WooCommerce redirecting /feed/ to /feed/?v=<hash>. Two
+  // URLs that end on one URL with a query serve one feed.
+  const isSameEnd = (response: FetchFnResponse, source: CanonicalResult): boolean => {
+    const endUrl = getComparableUrl(response.url)
+
+    return endUrl.includes('?') && endUrl === getComparableUrl(source.response.url)
+  }
+
   // Fetch URL and compare with initial response. Returns response if match, undefined otherwise.
-  // A match whose every URL is rejected is no match.
-  const fetchAndCompare = async (url: string): Promise<FetchFnResponse | undefined> => {
+  // A match whose every URL is rejected is no match. With a source, it must end where that did.
+  const fetchAndCompare = async (
+    url: string,
+    source?: CanonicalResult,
+  ): Promise<FetchFnResponse | undefined> => {
     if (comparedResponses.has(url)) {
       const comparedResponse = comparedResponses.get(url)
 
       if (!comparedResponse || !hasAcceptedUrl(comparedResponse, url)) {
+        return
+      }
+
+      if (source && !isSameEnd(comparedResponse, source)) {
         return
       }
 
@@ -621,6 +655,13 @@ const resolveCanonical = async (
       return
     }
 
+    // Kept without a match, since a probe can still name the URL.
+    if (source && !isSameEnd(response, source)) {
+      comparedResponses.set(url, response)
+
+      return
+    }
+
     // A response that lands on a non-http URL is not trusted to search on from.
     if (parseHttpHref(response.url)) {
       servedResults.push({ url, response, feed: initialResponseFeed })
@@ -634,6 +675,21 @@ const resolveCanonical = async (
     reportMatch(url, response)
 
     return response
+  }
+
+  // A query can select what the feed holds, such as a search or a filter, and two feeds with few or
+  // no items can compare equal. So a URL with another query than the source serves the feed only
+  // when both end on one URL.
+  const isOtherQuery = async (url: string, source: CanonicalResult): Promise<boolean> => {
+    if (!hasFewItems || isRejected(source.url)) {
+      return false
+    }
+
+    if (getComparableUrl(url).split('?')[1] === getComparableUrl(source.url).split('?')[1]) {
+      return false
+    }
+
+    return !(await fetchAndCompare(url, source))
   }
 
   // Look a URL up in existsFn, including its form under the other protocol and the spellings of
@@ -893,6 +949,10 @@ const resolveCanonical = async (
       break
     }
 
+    if (await isOtherQuery(selfRequestUrl, initialResult)) {
+      continue
+    }
+
     urlsToTry.push(selfRequestUrl)
 
     if (selfRequestUrl.startsWith('https://')) {
@@ -1067,7 +1127,12 @@ const resolveCanonical = async (
 
     if (lowercaseUrl) {
       lowercaseUrl.pathname = lowercaseUrl.pathname.toLowerCase()
-      lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+
+      // Another case is another query, which a feed with few items keeps.
+      if (!hasFewItems) {
+        lowercaseUrl.search = lowercaseUrl.search.toLowerCase()
+      }
+
       baseUrls.unshift(lowercaseUrl.href)
     }
 
@@ -1084,7 +1149,7 @@ const resolveCanonical = async (
         // A tier can strip the scheme, and the parser accepts only absolute URLs.
         const candidateUrl = parseHttpHref(addMissingScheme(normalizeUrl(url, normalizeOptions)))
 
-        if (candidateUrl) {
+        if (candidateUrl && !(await isOtherQuery(candidateUrl, source))) {
           candidateUrls.add(rewriteUrl(candidateUrl))
         }
       }

@@ -20,6 +20,7 @@ type ParserAdapter<T> = {
     resolveUrlFn?: ResolveUrlFn,
   ) => string | undefined
   getSignature: (parsed: T, responseUrl: string, comparedUrls?: Array<string>) => string
+  getItemCount?: (parsed: T) => number
 }
 ```
 
@@ -69,6 +70,24 @@ Build the signature from fields that stay the same between requests:
 - Item timestamps
 
 Leave out fields that change with every request or with the URL the feed was fetched from, such as the build date or the self URL.
+
+### getItemCount
+
+Optional. Return how many items the parsed feed has:
+
+```typescript
+getItemCount?: (feed: Feed) => number
+```
+
+Two empty feeds have equal signatures, so a search or filter URL that returns nothing would match the URL without its query. When the count is below the `minItems` option, 1 by default, a URL with another query counts as the same feed only when both URLs end on one address with a query. That is the case when the server adds the query itself, by redirecting the URL without it. Your `cleanUrlFn`, rewrites and probes can still drop a parameter.
+
+Raise `minItems` when feeds with only a few items match too easily:
+
+```typescript
+const url = await findCanonical('https://example.com/feed?category=music', { minItems: 3 })
+```
+
+A feed below the limit still gets a canonical URL, with its query kept. Without `getItemCount`, `minItems` has no effect.
 
 ## Examples
 
