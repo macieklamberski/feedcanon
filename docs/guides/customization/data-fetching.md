@@ -62,6 +62,10 @@ const url = await findCanonical('https://example.com/feed', {
 
       redirects.push({ url: requestUrl, status: response.status })
       requestUrl = new URL(location, requestUrl).href
+
+      if (!/^https?:/.test(requestUrl)) {
+        throw new Error('Redirect to a non-HTTP URL')
+      }
     }
 
     throw new Error('Too many redirects')

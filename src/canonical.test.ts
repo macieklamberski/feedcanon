@@ -1646,6 +1646,63 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should fetch a URL with a fragment once when the response URL repeats it', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = ['https://example.com/feed#latest']
+        const fetchCalls: Array<string> = []
+        const mockFetch = createMockFetch({
+          'https://example.com/feed#latest': { body: '<feed></feed>', redirects: [] },
+          'https://example.com/feed': { body: '<feed></feed>' },
+        })
+        const options = toOptions({
+          fetchFn: (url) => {
+            fetchCalls.push(url)
+            return mockFetch(url)
+          },
+          parser: createMockParser(undefined),
+        })
+
+        await findCanonical(value, options)
+
+        expect(fetchCalls).toEqual(expected)
+      })
+
+      it('should look a redirect target up without the fragment it inherited', async () => {
+        const value = 'https://example.com/feed#latest'
+        const expected = 'https://cdn.example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed#latest': {
+              body,
+              url: 'https://cdn.example.com/feed#latest',
+              redirects: [{ url: 'https://example.com/feed#latest', status: 302 }],
+            },
+            'https://example.com/feed': { body },
+            'https://cdn.example.com/feed': { body },
+          }),
+          parser: createMockParser(undefined),
+          existsFn: (url) => (url === expected ? { id: 1 } : undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should return no fragment when no cleaner form serves the feed', async () => {
+        const value = 'https://example.com/p?id=5&b=1#latest'
+        const expected = 'https://example.com/p?id=5&b=1'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/p?id=5&b=1#latest': { body, redirects: [] },
+            'https://example.com/p?id=5&b=1': { body },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should keep character reference text in the final destination', async () => {
         const value = 'https://example.com/rss'
         const expected = 'https://example.com/a&amp;b/feed'
