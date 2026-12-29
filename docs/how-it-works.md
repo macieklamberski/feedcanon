@@ -96,7 +96,7 @@ Use /feed as base for URL normalization
 ```
 
 ::: details A second probe
-The search can end on a URL no probe has seen, such as the input URL without its `www.`. The probes then run once more, from that URL, unless `existsFn` knows it. A probe candidate that serves the feed becomes the new base, and the search runs again from it.
+The search can end on a URL no probe has seen, such as the input URL without its `www.`. The probes then run once more, from that URL, unless `existsFn` knows it. A probe candidate that serves the feed becomes the new base, and the search runs again from it, within the `maxHops` limit.
 :::
 
 ### 5. URL Tiers
@@ -158,7 +158,7 @@ This ensures secure connections when available.
 
 ::: details Redirects and cleaner candidates
 - **An HTTPS URL that redirects back to HTTP** is not served over HTTPS. The HTTPS form of the URL it ended on is tried next, and the HTTP URL is kept when that does not serve the feed.
-- **An HTTP winner whose HTTPS form does not serve the feed** gets the HTTPS form of the URL its response ended on tried next, then of the URL its HTTPS form ended on. Each is tried in three forms and in this order: rewritten and cleaned, rewritten, then as it is. The first form that serves the feed over HTTPS is searched from in turn, and the cleanest form that serves the feed is returned in its place. When that form ends on an HTTP URL, the form that was searched from is returned, unless `existsFn` knows the HTTP URL.
+- **An HTTP winner whose HTTPS form does not serve the feed** gets the HTTPS form of the URL its response ended on tried next, then of the URL its HTTPS form ended on. Each is tried in three forms and in this order: rewritten and cleaned, rewritten, then as it is. The first form that serves the feed over HTTPS is searched from in turn, and the cleanest form that serves the feed is returned in its place. When that form ends on an HTTP URL, the form that was searched from is returned, unless `existsFn` knows that form under either scheme, or the URL it redirects to permanently.
 - **Cleaner candidates that failed over HTTP** get their HTTPS forms tested once the upgrade matches, each one alone. The first that serves the feed over HTTPS is returned, otherwise the HTTPS URL. One that ends on an HTTP URL is passed over, unless `existsFn` knows it. An HTTP and an HTTPS entry URL of the same feed usually reach the same result this way. They can differ when an HTTPS URL redirects to HTTP. Entered directly, it is kept through a temporary redirect and replaced by its HTTP target after a permanent one, while the upgrade passes it over in both cases.
 - **An HTTPS URL that redirects permanently** moves the search to its target, as in candidate testing.
 - **Cost.** When the HTTP winner is already the cleanest candidate and its HTTPS form serves the feed, the upgrade costs one request. Each further URL it tries costs one more, and one that redirects permanently costs a search from its target.
