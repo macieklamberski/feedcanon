@@ -94,7 +94,7 @@ const url = await findCanonical('https://example.com/feed', {
 
 Without the `knownTrackingParams` list, `stripTrackingParams` keeps campaign tags such as `utm_source`.
 
-A `cleanUrlFn` that returns a blank string rejects the URL. Feedcanon treats it as a URL that doesn't serve the feed: it is never returned, and another URL that served the feed is used. When every URL that served it is rejected, `findCanonical` returns `undefined`.
+A `cleanUrlFn` that returns a blank string names no cleaner form, so Feedcanon uses the URL as it is. To refuse a URL, return `undefined` for it from `resolveUrlFn`.
 
 A URL `cleanUrlFn` changed is one nobody fetched yet. Feedcanon uses it only when it serves the same feed, even when `existsFn` already knows it. This costs one request, unless the URL was already fetched in the call. Otherwise it keeps the URL that was cleaned. When the https form of a cleaned URL fails and its http form works, the https URL that was cleaned is kept. When the cleaned URL redirects permanently, the redirect target is used, and `cleanUrlFn` runs on it again under the same rule. A verified URL `existsFn` knows, under either protocol, ends the search like any other `existsFn` match.
 
