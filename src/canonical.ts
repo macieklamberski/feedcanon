@@ -583,11 +583,6 @@ const resolveCanonical = async (
   // Phases can adopt the same URL again, so each URL is looked up in existsFn once.
   const existingData: Record<string, unknown> = {}
 
-  // Every URL that served the feed, for the HTTPS upgrade to find one that cleans to the winner.
-  const servedResults: Array<CanonicalResult> = [
-    { url: initialRequestUrl, response: initialResponse, feed: initialResponseFeed },
-  ]
-
   // A server can add a query itself, such as WooCommerce redirecting /feed/ to /feed/?v=<hash>. Two
   // URLs that end on one URL with a query serve one feed.
   const isSameEnd = (response: FetchFnResponse, source: CanonicalResult): boolean => {
@@ -640,11 +635,6 @@ const resolveCanonical = async (
       comparedResponses.set(url, response)
 
       return
-    }
-
-    // A response that lands on a non-http URL is not trusted to search on from.
-    if (parseHttpHref(response.url)) {
-      servedResults.push({ url, response, feed: initialResponseFeed })
     }
 
     comparedResponses.set(url, response)
@@ -1191,30 +1181,13 @@ const resolveCanonical = async (
     const httpsResult = await testHttpsUrl(httpsUrl)
 
     // The https form of the URL the winner's response ended on, then of the URL its https form's
-    // response ended on, then of each http URL that cleans to the winner, is tried next: rewritten and
-    // cleaned, then rewritten, then as it is.
+    // response ended on, is tried next: rewritten and cleaned, then rewritten, then as it is.
     if (!httpsResult) {
       const httpsResponse = comparedResponses.get(httpsUrl)
       const endUrls = [winningResult.response.url]
 
       if (httpsResponse) {
         endUrls.push(httpsResponse.url)
-      }
-
-      // A cleaned URL can fail over https where the URL it was cleaned from works. That URL is the
-      // requested one or the one a redirect led to.
-      const servedUrls = servedResults.flatMap(({ url, response }) => [url, response.url])
-
-      for (const url of servedUrls) {
-        const cleanedUrl = cleanUrl(url)
-
-        if (!cleanedUrl || cleanedUrl === url || !url.startsWith('http://')) {
-          continue
-        }
-
-        if (getComparableUrl(cleanedUrl) === getComparableUrl(winningUrl)) {
-          endUrls.push(url)
-        }
       }
 
       for (const endUrl of endUrls) {
