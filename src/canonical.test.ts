@@ -5783,6 +5783,59 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should return a known redirect target of a candidate that cleans to the source', async () => {
+        const value = 'https://www.example.com/feed/'
+        const expected = 'https://www.example.com/feed/?doing_wp_cron=123'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://www.example.com/feed/': { body },
+            'https://example.com/feed': {
+              body,
+              url: 'https://feeds.example.net/blog',
+              redirects: [
+                { url: 'https://example.com/feed', status: 301 },
+                { url: 'https://www.example.com/feed/?doing_wp_cron=123', status: 302 },
+              ],
+            },
+          }),
+          existsFn: (url) => (url === expected ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          cleanUrlFn: stripWpCron,
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should return a known URL whose cleaned form redirects to a URL a rewrite turns back', async () => {
+        const value = 'https://example.net/posts'
+        const expected = 'https://example.org/feed?doing_wp_cron=123'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.net/posts': {
+              body,
+              url: 'https://feeds.example.net/blog',
+              redirects: [
+                { url: 'https://example.net/posts', status: 301 },
+                { url: 'https://example.org/feed?doing_wp_cron=123', status: 302 },
+              ],
+            },
+            'https://example.org/feed': {
+              body,
+              url: 'https://alias.example.org/feed',
+              redirects: [{ url: 'https://example.org/feed', status: 301 }],
+            },
+          }),
+          existsFn: (url) => (url === expected ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          cleanUrlFn: stripWpCron,
+          rewrites: [aliasRewrite],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should return a known redirect hop without its fragment', async () => {
         const value = 'https://example.com/feed'
         const expected = 'https://example.org/feed'
@@ -7678,6 +7731,63 @@ describe('findCanonical', () => {
           },
           feed: body,
         }
+
+        await findCanonical(value, options)
+
+        expect(canonicalData).toEqual(expected)
+      })
+
+      it('should call onCanonical with the response of a known URL whose cleaned form serves the feed too', async () => {
+        const value = 'https://example.com/feed?doing_wp_cron=123'
+        const expected = {
+          url: value,
+          responseUrl: value,
+        }
+        let canonicalData: { url: string; responseUrl?: string } | undefined
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed?doing_wp_cron=123': { body },
+            'https://example.com/feed': { body },
+          }),
+          existsFn: (url) => (url === value ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          cleanUrlFn: stripWpCron,
+          onCanonical: ({ url, response }) => {
+            canonicalData = { url, responseUrl: response.url }
+          },
+        })
+
+        await findCanonical(value, options)
+
+        expect(canonicalData).toEqual(expected)
+      })
+
+      it('should call onCanonical with the response that ended on a known final URL', async () => {
+        const value = 'https://example.com/feed?doing_wp_cron=123'
+        const finalUrl = 'https://example.org/feed'
+        const expected = {
+          url: finalUrl,
+          responseUrl: finalUrl,
+        }
+        let canonicalData: { url: string; responseUrl?: string } | undefined
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed?doing_wp_cron=123': {
+              body,
+              url: finalUrl,
+              redirects: [{ url: 'https://example.com/feed?doing_wp_cron=123', status: 302 }],
+            },
+            'https://example.com/feed': { body },
+          }),
+          existsFn: (url) => (url === finalUrl ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          cleanUrlFn: stripWpCron,
+          onCanonical: ({ url, response }) => {
+            canonicalData = { url, responseUrl: response.url }
+          },
+        })
 
         await findCanonical(value, options)
 
