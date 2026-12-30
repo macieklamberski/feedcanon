@@ -1200,12 +1200,9 @@ const resolveCanonical = async (
     // Without existsFn there is nobody to ask, and cleanUrlFn would be called for nothing.
     const enteredUrls = existsFn ? [...typedUrls].filter(isPresent) : []
 
-    // The tiers only remove www. and the trailing slash, and testing stops at the first candidate
-    // that serves the feed. A feed stored under a form less clean than the winner is found here,
-    // so the caller does not store it twice. A stored form that redirects permanently is kept.
-    // The input and earlier results were left through a rewrite, a redirect, a self URL or a probe,
-    // so their forms are asked too, and kept only when served directly or moved to their own form
-    // under the other protocol, as for any stored URL.
+    // Testing stops at the first candidate that serves the feed, so a feed stored under a less clean
+    // form is found here, not stored twice. The search left these URLs, so a form of theirs is kept
+    // only when it serves the feed itself or moves to its own form under the other protocol.
     const leftUrls = [
       initialRequestUrl,
       initialResult.url,

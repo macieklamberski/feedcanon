@@ -5692,6 +5692,28 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(value)
       })
 
+      it('should return a known www form of the entered URL that redirects to its https form', async () => {
+        const value = 'https://example.com/feed'
+        const expected = 'http://www.example.com/feed'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.com/feed': { body },
+            'https://example.org/feed': { body },
+            'http://www.example.com/feed': {
+              body,
+              url: 'https://www.example.com/feed',
+              redirects: [{ url: 'http://www.example.com/feed', status: 301 }],
+            },
+            'https://www.example.com/feed': { body },
+          }),
+          existsFn: (url) => (url === expected ? { id: 42 } : undefined),
+          parser: createMockParser('https://example.org/feed'),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should return the rewritten URL when the known entered one serves another feed', async () => {
         const value = 'https://example.blogspot.com/atom.xml'
         const expected = 'https://example.blogspot.com/feeds/posts/default'
