@@ -1203,11 +1203,11 @@ const resolveCanonical = async (
     // The input and earlier results were left through a rewrite, a redirect, a self URL or a probe,
     // so their forms are asked too, and kept only when served directly, as for any stored URL.
     const leftUrls = [
-      ...typedUrls,
       initialRequestUrl,
       initialResult.url,
       probeSourceUrl,
       ...startedUrls,
+      ...typedUrls,
     ].filter(isPresent)
 
     for (const baseUrl of [...candidateUrls, winningUrl, ...leftUrls]) {
