@@ -393,15 +393,10 @@ const isDetourSettled = (site: Site): boolean => {
   })
 }
 
-// Left out: a host that redirects temporarily, on a site whose /feed redirects permanently back to
-// the /?feed=rss2 the probe turns into it. The search ends on the /?feed=rss2 of that host, which
-// no probe has seen.
-const isProbeSettled = ({ hooks, parts: [, host, , path] }: Site): boolean => {
-  const isHostTemporary = Object.values(host.answers).some((answer) => {
-    return temporaryStatuses.includes(answer)
-  })
-
-  return !hooks.isProbed || !isHostTemporary || !isPermanent(path.answers['/feed'])
+// Left out: a site whose main URL is the /?feed=rss2 the probe turns into /feed. The search can end
+// on the /?feed=rss2 of another host, which no probe has seen.
+const isProbeSettled = ({ hooks, parts: [, , , path] }: Site): boolean => {
+  return !hooks.isProbed || path.main !== '/?feed=rss2'
 }
 
 export const isSameForm = (url: string, otherUrl: string): boolean => {
