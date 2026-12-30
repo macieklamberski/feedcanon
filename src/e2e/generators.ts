@@ -367,7 +367,7 @@ const isRelativeLinkAlive = (site: Site, feed: string): boolean => {
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
     const [scheme, host, , path] = from.values
-    const [, , toSpelling, toPath] = to.values
+    const [, , , toPath] = to.values
     // Left out, a known limit: a detour from a URL whose plain spelling is dead, such as from /FEED
     // to /FEED of another host. The search ends there, and /feed of that host is not tried.
     const plainFrom = { ...from, values: from.values.with(2, 'plain') }
@@ -381,24 +381,28 @@ const isDetourSettled = (site: Site): boolean => {
     // sent it, and gives nothing when it is entered again.
     const target = rewriteLocation(site, to)
     const isRewriteAlive = target.values === to.values || getServedFeed(site, target)
-    // Left out, a known limit: a permanent redirect from the /feed the probe tries to another
-    // spelling of /?feed=rss2. The search goes round once and ends on that spelling.
-    const isProbeUndone =
-      site.hooks.isProbed && path === '/feed' && toPath === '/?feed=rss2' && toSpelling !== 'plain'
+    // Left out, a known limit: a permanent redirect to /?feed=rss2 from /feed or /feed/, which the
+    // probe tries for it. The probe runs once, before the search, so the search can end on a URL it
+    // would still change.
+    const isProbeUndone = site.hooks.isProbed && path !== '/?feed=rss2' && toPath === '/?feed=rss2'
 
-    // Left out, a known limit: a permanent redirect that leads to the feed at another address than
-    // the same URL over the other scheme does, such as one that adds a tracking parameter over http
-    // alone. A search that follows both can end on either.
-    const otherScheme = scheme === 'http' ? 'https' : 'http'
-    const otherFrom = { ...from, values: from.values.with(0, otherScheme) }
-    const otherEnd = serve({ ...site, redirectHash: '' }, otherFrom)
-    const isSchemeSplit =
+    // Left out, a known limit: a permanent redirect to a URL of the feed that is no form of the one
+    // the same path leads to over the other scheme or on the other of siteHosts, such as one that
+    // adds a tracking parameter over http alone. A search can end on either.
+    const hosts = isSiteHost ? siteHosts : [host]
+    const isSplit =
       isPermanent(answer) &&
       getFeed(end) &&
-      getFeed(otherEnd) &&
-      !isSameAddress(`${end?.url}`, `${otherEnd?.url}`)
+      schemes.some((otherScheme) => {
+        return hosts.some((otherHost) => {
+          const values = from.values.with(0, otherScheme).with(1, otherHost)
+          const otherEnd = serve({ ...site, redirectHash: '' }, { ...from, values })
 
-    if (!isAlive || !isRewriteAlive || isSchemeSplit) {
+          return getFeed(otherEnd) && !isSameForm(`${end?.url}`, `${otherEnd?.url}`)
+        })
+      })
+
+    if (!isAlive || !isRewriteAlive || isSplit) {
       return false
     }
 
