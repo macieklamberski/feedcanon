@@ -5676,6 +5676,76 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(expected)
       })
 
+      it('should return a known entered URL that a rewrite changes before the first fetch', async () => {
+        const value = 'https://example.blogspot.com/atom.xml'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.blogspot.com/atom.xml': { body },
+            'https://example.blogspot.com/feeds/posts/default': { body },
+          }),
+          existsFn: (url) => (url === value ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          rewrites: [bloggerRewrite],
+        })
+
+        expect(await findCanonical(value, options)).toBe(value)
+      })
+
+      it('should return the rewritten URL when the known entered one serves another feed', async () => {
+        const value = 'https://example.blogspot.com/atom.xml'
+        const expected = 'https://example.blogspot.com/feeds/posts/default'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.blogspot.com/atom.xml': { body: '<feed>other</feed>' },
+            'https://example.blogspot.com/feeds/posts/default': { body: '<feed></feed>' },
+          }),
+          existsFn: (url) => (url === value ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          rewrites: [bloggerRewrite],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should return the rewritten URL when the known entered one redirects to it permanently', async () => {
+        const value = 'https://example.blogspot.com/atom.xml'
+        const expected = 'https://example.blogspot.com/feeds/posts/default'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.blogspot.com/atom.xml': {
+              body,
+              url: expected,
+              redirects: [{ url: value, status: 301 }],
+            },
+            'https://example.blogspot.com/feeds/posts/default': { body },
+          }),
+          existsFn: (url) => (url === value ? { id: 42 } : undefined),
+          parser: createMockParser(undefined),
+          rewrites: [bloggerRewrite],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should return the known rewritten URL when the entered one is known too', async () => {
+        const value = 'https://example.blogspot.com/atom.xml'
+        const expected = 'https://example.blogspot.com/feeds/posts/default'
+        const body = '<feed></feed>'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'https://example.blogspot.com/atom.xml': { body },
+            'https://example.blogspot.com/feeds/posts/default': { body },
+          }),
+          existsFn: () => ({ id: 42 }),
+          parser: createMockParser(undefined),
+          rewrites: [bloggerRewrite],
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should return a known URL when its rewritten form redirects permanently', async () => {
         const value = 'https://example.com/feed'
         const expected = 'https://alias.example.org/feed'

@@ -1200,9 +1200,15 @@ const resolveCanonical = async (
     // The tiers only remove www. and the trailing slash, and testing stops at the first candidate
     // that serves the feed. A feed stored under a form less clean than the winner is found here,
     // so the caller does not store it twice. A stored form that redirects permanently is kept.
-    // The input and earlier results were left through a redirect, a self URL or a probe, so their
-    // forms are asked too, and kept only when served directly, as for any stored URL.
-    const leftUrls = [initialRequestUrl, initialResult.url, probeSourceUrl, ...startedUrls]
+    // The input and earlier results were left through a rewrite, a redirect, a self URL or a probe,
+    // so their forms are asked too, and kept only when served directly, as for any stored URL.
+    const leftUrls = [
+      ...typedUrls,
+      initialRequestUrl,
+      initialResult.url,
+      probeSourceUrl,
+      ...startedUrls,
+    ].filter(isPresent)
 
     for (const baseUrl of [...candidateUrls, winningUrl, ...leftUrls]) {
       for (const variantUrl of createUrlVariants(addWww(baseUrl))) {

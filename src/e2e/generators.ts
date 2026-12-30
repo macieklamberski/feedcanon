@@ -409,7 +409,7 @@ const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): 
   const ends = [movedUrl, endUrl, isCleaned ? cleanUrlFn(endUrl) : endUrl]
 
   return feedUrls.filter((url) => {
-    const isForm = isSameForm(url, composeUrl(start))
+    const isForm = [entry, start].some((location) => isSameForm(url, composeUrl(location)))
     const isEnd = ends.some((end) => isSameAddress(url, end))
 
     return (isForm || isEnd) && isServedDirectly(site, url)
