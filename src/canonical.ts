@@ -766,8 +766,8 @@ const resolveCanonical = async (
     }
   }
 
-  // An adopted result, or the URL existsFn knows in its place: its own, then each one it was cleaned
-  // or rewritten from, then the final URL of each response, which served the feed too.
+  // An adopted result, or the URL existsFn knows in its place: its own, then each one it was
+  // cleaned or rewritten from, then the final URL of each response, which served the feed too.
   const findCanonicalResult = async (result: CanonicalResult): Promise<CanonicalResult> => {
     const results = [result]
 
@@ -1106,10 +1106,9 @@ const resolveCanonical = async (
         return { result: createResult(candidateUrl, candidateResponse), isMoved: false }
       }
 
-      // A candidate that redirects permanently is not where the feed lives, so the search moves
-      // to its target, known or not. A response URL kept because its cleaned form failed
-      // verification matches uncleaned. Both were looked up in existsFn when adopted, but not the
-      // final URL of this response.
+      // The feed lives at the permanent redirect target, so the search moves there, known or not.
+      // An adopted result was looked up in existsFn already, but the final URL of this response was
+      // not. A response URL whose cleaned form failed verification matches uncleaned.
       const adoptedResults = isVerifiedReused ? [source, initialResult] : []
       let adoptedResult = adoptedResults.find(({ url }) => {
         const isTarget = url === cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
