@@ -107,7 +107,7 @@ export default defineConfig({
       {
         text: 'API Reference',
         items: [
-          { text: 'findCanonical', link: '/reference/find-canonical' },
+          { text: '<code>findCanonical</code>', link: '/reference/find-canonical' },
           { text: 'Utilities', link: '/reference/utilities' },
         ],
       },

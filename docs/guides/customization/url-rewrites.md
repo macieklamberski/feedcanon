@@ -21,7 +21,7 @@ type Rewrite = {
 }
 ```
 
-### match
+### `match`
 
 Return `true` if this rewrite should process the URL:
 
@@ -29,7 +29,7 @@ Return `true` if this rewrite should process the URL:
 match: (url) => url.hostname === 'feeds.example.com'
 ```
 
-### rewrite
+### `rewrite`
 
 Transform the URL and return it. The URL object is mutable:
 

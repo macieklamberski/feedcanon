@@ -17,7 +17,7 @@ Feedcanon provides callbacks to track progress and hook into the resolution flow
 Callbacks are called synchronously and not awaited. If a callback throws, or `existsFn` throws or rejects, `findCanonical` stops and returns `undefined`. A rejection from an async callback is not caught, so handle it inside the callback.
 :::
 
-## onFetch
+## `onFetch`
 
 Fires for every response, including non-2xx ones. It does not fire when the fetch itself throws, since there is no response to pass.
 
@@ -47,7 +47,7 @@ The `response` object contains:
 - Tracking redirect chains
 - Monitoring request counts
 
-## onMatch
+## `onMatch`
 
 Fires when a URL candidate produces content matching the initial response. It also fires once for the input URL, right after the feed is parsed and before any candidate is tested. If rewrites are configured, the URL reported is the rewritten one. Each URL is reported once per call.
 
@@ -80,7 +80,7 @@ The callback receives:
 - Logging which candidates work
 - Building redirect maps
 
-## onExists
+## `onExists`
 
 Use `existsFn` to check if URLs already exist in your database. When found, that URL is returned once it serves the same feed, without further testing.
 
@@ -115,7 +115,7 @@ The `onExists` callback fires once, with the URL and your database record, when 
 - **`onCanonical` for a known URL** carries the response that verified it, since Feedcanon returns a URL only after it served the same feed in the call.
 :::
 
-## onCanonical
+## `onCanonical`
 
 Fires once, right before `findCanonical` returns a URL, with that URL and the response that served it. This is the place to read the canonical response, for example to store its ETag or Last-Modified header next to the URL. `onMatch` fires for every URL serving the same feed, in the order Feedcanon reaches them, so the last match is not always the returned URL.
 
