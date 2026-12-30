@@ -132,7 +132,10 @@ const answerOnce = (site: Site, location: Location): Step => {
   const detour = site.detours.find(({ from }) => composeUrl(from) === composeUrl(location))
 
   if (detour) {
-    return { answer: detour.answer, to: { ...detour.to, query: location.query } }
+    // The table holds one location per URL, so the target is served as when it is requested.
+    const url = composeUrl({ ...detour.to, query: location.query })
+
+    return { answer: detour.answer, to: locationsByUrl[url] }
   }
 
   for (const [index, { main, answers }] of site.parts.entries()) {
@@ -344,8 +347,8 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
   return !isDirect || scheme.main === 'https' || scheme.answers.https !== 'serve'
 }
 
-// Left out, a known limit: a relative self link that a detour leaves dead on one host. It works
-// from a URL on the other host, so the feed ends on two URLs.
+// Left out, a known limit: a self link written as a path, on a host where a detour leaves it dead.
+// From a host where it works, the feed ends on another URL.
 const isRelativeLinkAlive = (site: Site, feed: string): boolean => {
   return site.detours.every(({ from }) => {
     const url = composeUrl(from)
@@ -356,21 +359,22 @@ const isRelativeLinkAlive = (site: Site, feed: string): boolean => {
   })
 }
 
-// The same three splits, made by a detour: an https URL that redirects to http, a temporary
-// redirect to or from another host, and a URL of the site that a detour leaves dead. The rewrite
-// never runs into a dead URL either: a redirect target it breaks is returned as the server sent it,
-// and nothing when it is entered again.
+// Left out: a detour from https to http, a temporary one to or from another host, and one that
+// leaves a URL of the site dead.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
     const [scheme, host, , path] = from.values
     const [, , toSpelling, toPath] = to.values
-    // Left out, a known limit: a detour from /FEED of a host where /feed is dead to /FEED of
-    // another host. The search ends there, and /feed of that host is not tried.
+    // Left out, a known limit: a detour from a URL whose plain spelling is dead, such as from /FEED
+    // to /FEED of another host. The search ends there, and /feed of that host is not tried.
     const plainFrom = { ...from, values: from.values.with(2, 'plain') }
     const isSiteHost = siteHosts.includes(host)
     const isAlive = !isSiteHost || getServedFeed(site, plainFrom)
-    const isNeverHttp = scheme === 'http' || to.values[0] === 'https'
+    const isEndHttp = serve(site, from)?.url.startsWith('http:')
+    const isNeverHttp = scheme === 'http' || (to.values[0] === 'https' && !isEndHttp)
     const isSameHost = isSiteHost && isNeverHttp && host === to.values[1]
+    // Left out, a known limit: a redirect target the rewrite breaks. It is returned as the server
+    // sent it, and gives nothing when it is entered again.
     const target = rewriteLocation(site, to)
     const isRewriteAlive = target.values === to.values || getServedFeed(site, target)
     // Left out, a known limit: a permanent redirect from the /feed the probe tries to another
