@@ -126,14 +126,15 @@ describe('findCanonical on random sites', () => {
   })
 
   // Left out: a stored URL that redirects permanently. It is returned as a form of the canonical
-  // URL, but skipped when it is the entered one.
+  // URL, but skipped when it is the entered one. Left out too: one that a rewrite turns into a
+  // URL that serves no feed, since the rewritten URL is the one fetched.
   it('should return a found URL unchanged once it is stored', async () => {
     const property = fc.property(siteEntries, async (entry) => {
       const { site, entryUrl, relatedUrls, unrelatedUrls } = entry
       const knownUrls = [relatedUrls[0], ...unrelatedUrls]
       const foundUrl = await find(site, entryUrl, knownUrls)
 
-      fc.pre(isServedDirectly(site, foundUrl))
+      fc.pre(isServedDirectly(site, foundUrl) && (await find(site, foundUrl)) !== 'undefined')
 
       expect(await find(site, foundUrl, [...knownUrls, foundUrl])).toBe(foundUrl)
     })
