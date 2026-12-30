@@ -398,20 +398,18 @@ const isSameAddress = (url: string, otherUrl: string): boolean => {
   return url.replace(schemeRegex, '') === otherUrl.replace(schemeRegex, '')
 }
 
-// The URLs existsFn is sure to be asked about: forms of the entered URL, cleaned and as it is, the
-// URL its permanent redirects lead to, and the URL it ends on, cleaned and as it is. Left out: one
-// that redirects permanently, since the search can end on the URL it moved to.
+// The URLs existsFn is sure to be asked about: forms of the entered URL, the URL its permanent
+// redirects lead to, and the URL it ends on, cleaned and as it is. Left out: one that redirects
+// permanently, since the search can end on the URL it moved to.
 const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): Array<string> => {
   const { isCleaned } = site.hooks
   const start = rewriteLocation(site, entry)
-  const entryUrl = composeUrl(entry)
-  const startUrls = [composeUrl(start), entryUrl, isCleaned ? cleanUrlFn(entryUrl) : entryUrl]
   const { url: endUrl = '', redirects } = serve({ ...site, redirectHash: '' }, start) ?? {}
   const movedUrl = redirects?.find(({ status }) => !isPermanent(status))?.url ?? endUrl
   const ends = [movedUrl, endUrl, isCleaned ? cleanUrlFn(endUrl) : endUrl]
 
   return feedUrls.filter((url) => {
-    const isForm = startUrls.some((startUrl) => isSameForm(url, startUrl))
+    const isForm = isSameForm(url, composeUrl(start))
     const isEnd = ends.some((end) => isSameAddress(url, end))
 
     return (isForm || isEnd) && isServedDirectly(site, url)
