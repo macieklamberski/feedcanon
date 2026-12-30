@@ -373,7 +373,8 @@ const isDetourSettled = (site: Site): boolean => {
     const plainFrom = { ...from, values: from.values.with(2, 'plain') }
     const isSiteHost = siteHosts.includes(host)
     const isAlive = !isSiteHost || getServedFeed(site, plainFrom)
-    const endScheme = serve(site, from)?.url.split(':')[0]
+    const url = serve(site, from)?.url ?? ''
+    const endScheme = url.split(':')[0]
     const isSameScheme = [to.values[0], endScheme].every((other) => other === scheme)
     const isSameHost = isSiteHost && isSameScheme && host === to.values[1]
     // Left out, a known limit: a redirect target the rewrite breaks. It is returned as the server
@@ -385,7 +386,15 @@ const isDetourSettled = (site: Site): boolean => {
     const isProbeUndone =
       site.hooks.isProbed && path === '/feed' && toPath === '/?feed=rss2' && toSpelling !== 'plain'
 
-    if (!isAlive || !isRewriteAlive) {
+    // Left out: a permanent redirect that differs between http and https, such as one that adds a
+    // tracking parameter over http alone. The search can end on both, and no recorded feed has it.
+    const otherScheme = scheme === 'http' ? 'https' : 'http'
+    const otherFrom = { ...from, values: from.values.with(0, otherScheme) }
+    const otherUrl = serve(site, otherFrom)?.url ?? ''
+    const isSchemeSplit =
+      isPermanent(answer) && getServedFeed(site, otherFrom) && !isSameAddress(url, otherUrl)
+
+    if (!isAlive || !isRewriteAlive || isSchemeSplit) {
       return false
     }
 
