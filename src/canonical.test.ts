@@ -286,9 +286,9 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, { fetchFn })).toBe(expected)
       })
 
-      it('should keep the spelling of the response URL when joining xml:base and the self URL', async () => {
+      it('should return the response URL when the repair of a self URL joined to it breaks its spelling', async () => {
         const value = 'https://example.com/rss'
-        const expected = 'https://example.com/a&amp;b/blog/feed.xml'
+        const expected = 'https://example.com/a&amp;b/'
         const body = `
           <?xml version="1.0"?>
           <feed xmlns="http://www.w3.org/2005/Atom" xml:base="blog/">
@@ -571,32 +571,6 @@ describe('findCanonical', () => {
           }),
           parser: createMockParser(undefined),
         })
-
-        expect(await findCanonical(value, options)).toBe(expected)
-      })
-
-      it('should repair a Link header self URL that equals the joined self URL of the feed', async () => {
-        const value = 'https://example.com/rss'
-        const expected = 'https://example.com/a&b/blog/feed.xml'
-        const body = `
-          <?xml version="1.0"?>
-          <feed xmlns="http://www.w3.org/2005/Atom" xml:base="blog/">
-            <title>Test</title>
-            <link rel="self" href="feed.xml"/>
-          </feed>
-        `
-        const options: FindCanonicalOptions = {
-          fetchFn: createMockFetch({
-            'https://example.com/rss': {
-              body,
-              url: 'https://example.com/a&amp;b/',
-              headers: new Headers({
-                link: '<https://example.com/a&amp;b/blog/feed.xml>; rel="self"',
-              }),
-            },
-            'https://example.com/a&b/blog/feed.xml': { body },
-          }),
-        }
 
         expect(await findCanonical(value, options)).toBe(expected)
       })

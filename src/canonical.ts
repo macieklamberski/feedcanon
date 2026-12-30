@@ -425,18 +425,14 @@ const resolveCanonical = async (
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
   let itemCount: number | undefined
-  const joinedUrls: Array<string | undefined> = []
-
-  const joinUrl: typeof hooks.resolveUrl = (url, baseUrl) => {
-    const joinedUrl = hooks.resolveUrl(url, baseUrl)
-
-    joinedUrls.push(joinedUrl)
-
-    return joinedUrl
-  }
 
   try {
-    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl, joinUrl)
+    feedSelfUrl = parser.getSelfUrl(
+      initialResponseFeed,
+      initialBaseUrl,
+      hooks.repairUrl,
+      hooks.resolveUrl,
+    )
     itemCount = parser.getItemCount?.(initialResponseFeed)
   } catch (error) {
     callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
@@ -446,10 +442,7 @@ const resolveCanonical = async (
 
   const hasFewItems = isPresent(itemCount) && itemCount < minItems
   const resolvedHeaderSelfUrl = hooks.resolveUrl(linkHeaderSelfUrl, initialBaseUrl)
-  // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
-  const resolvedFeedSelfUrl = joinedUrls.includes(feedSelfUrl)
-    ? feedSelfUrl
-    : hooks.resolveUrl(feedSelfUrl, initialBaseUrl)
+  const resolvedFeedSelfUrl = hooks.resolveUrl(feedSelfUrl, initialBaseUrl)
 
   for (const resolvedSelfUrl of [resolvedHeaderSelfUrl, resolvedFeedSelfUrl]) {
     if (!resolvedSelfUrl) {
