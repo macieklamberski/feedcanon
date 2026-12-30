@@ -983,13 +983,9 @@ const resolveCanonical = async (
     }
   }
 
-  const probeFrom = (url: string): Promise<CanonicalResult | undefined> => {
-    return applyProbes(url, probes, testProbeCandidate, (error) => {
-      callQuietly(onError, error, { phase: 'probe', url })
-    })
-  }
-
-  const probeResult = await probeFrom(probeSourceUrl)
+  const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
+    callQuietly(onError, error, { phase: 'probe', url: probeSourceUrl })
+  })
 
   if (isPresent(probeResult?.data)) {
     return probeResult
@@ -1240,20 +1236,6 @@ const resolveCanonical = async (
 
           const httpsFinalResult = await testHttpsUrl(url)
 
-          if (
-            httpsFinalResult &&
-            isNullish(httpsFinalResult.data) &&
-            isSearchable(httpsFinalResult)
-          ) {
-            // The first cleaner form that serves the feed wins, unless that one ends on http and
-            // existsFn doesn't know it.
-            const cleanerResult = await searchFrom(httpsFinalResult)
-
-            if (isPresent(cleanerResult.data) || isResultOverHttps(cleanerResult)) {
-              return cleanerResult
-            }
-          }
-
           if (httpsFinalResult) {
             return httpsFinalResult
           }
@@ -1284,20 +1266,5 @@ const resolveCanonical = async (
     return httpsResult
   }
 
-  let searchResult = await searchFrom(candidateSource)
-
-  // The winner can be a URL no probe has seen, such as the source without its www.
-  if (isNullish(searchResult.data) && searchResult.url !== probeSourceUrl) {
-    const winnerProbeResult = await probeFrom(searchResult.url)
-
-    if (isPresent(winnerProbeResult?.data)) {
-      return winnerProbeResult
-    }
-
-    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
-      searchResult = await searchFrom(winnerProbeResult)
-    }
-  }
-
-  return searchResult
+  return searchFrom(candidateSource)
 }
