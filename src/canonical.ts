@@ -1197,20 +1197,12 @@ const resolveCanonical = async (
     const winningResult = candidateTest?.result ?? source
     const winningUrl = winningResult.url
 
-    // Without existsFn there is nobody to ask, and cleanUrlFn would be called for nothing.
-    const enteredUrls = existsFn ? [...typedUrls].filter(isPresent) : []
-
-    // Testing stops at the first candidate that serves the feed, so a feed stored under a less clean
-    // form is found here, not stored twice. The search left these URLs, so a form of theirs is kept
-    // only when it serves the feed itself or moves to its own form under the other protocol.
-    const leftUrls = [
-      initialRequestUrl,
-      initialResult.url,
-      probeSourceUrl,
-      ...startedUrls,
-      ...enteredUrls,
-      ...enteredUrls.map(cleanUrl),
-    ].filter(isPresent)
+    // The tiers only remove www. and the trailing slash, and testing stops at the first candidate
+    // that serves the feed. A feed stored under a form less clean than the winner is found here,
+    // so the caller does not store it twice. A stored form that redirects permanently is kept.
+    // The input and earlier results were left through a redirect, a self URL or a probe, so their
+    // forms are asked too, and kept only when served directly, as for any stored URL.
+    const leftUrls = [initialRequestUrl, initialResult.url, probeSourceUrl, ...startedUrls]
 
     for (const baseUrl of [...candidateUrls, winningUrl, ...leftUrls]) {
       for (const variantUrl of createUrlVariants(addWww(baseUrl))) {
@@ -1221,9 +1213,9 @@ const resolveCanonical = async (
         }
 
         const isLeftUrl = !candidateUrls.has(baseUrl) && baseUrl !== winningUrl
-        const sourceUrl = getFetchedSourceUrl(existingUrl.response, existingUrl.url) ?? ''
+        const sourceUrl = getFetchedSourceUrl(existingUrl.response, existingUrl.url)
 
-        if (isLeftUrl && upgradeScheme(sourceUrl) !== upgradeScheme(existingUrl.url)) {
+        if (isLeftUrl && sourceUrl !== existingUrl.url) {
           continue
         }
 
