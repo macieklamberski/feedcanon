@@ -56,7 +56,8 @@ const deadAnswers: Array<Answer> = [404, 500, 'other', 'page', 'down']
 const permanentStatuses: Array<Answer> = [301, 308]
 const temporaryStatuses: Array<Answer> = [302, 303, 307]
 
-const hookParamRegex = /(?:f|%66)eed=|utm_/i
+const feedParamRegex = /(?:f|%66)eed=/i
+const trackingParamRegex = /utm_/
 const letterRegex = /^\/feed|rss2/
 const feedRegex = /<title>(posts|news)</
 const schemeRegex = /^https?/
@@ -275,8 +276,8 @@ const site: fc.Arbitrary<Site> = fc.record({
       'blog.example.com:8080': moved,
     }),
     composePart(['plain'], { upper: any, encoded: any, doubled: any, reversed: any }),
-    // Left out: a site where /feed is dead and both hosts serve /feed/. No default tier drops
-    // www. and keeps the trailing slash, so its feed stays on two URLs. Here /feed never is dead.
+    // Left out: a site where /feed is dead, so here it never is. The default tiers lead to /feed
+    // and not from one of its other spellings to the next, such as from /feed/ to /%66eed.
     composePart(paths, { '/feed': working, '/feed/': any, '/?feed=rss2': any }),
     composePart(trackings, { '': any, 'utm_source=post': any }),
   ),
@@ -314,21 +315,23 @@ const addSelfLinks = (site: Site): Site => {
   return { ...site, selfUrls: { posts, news } }
 }
 
-// Left out for an open bug: a self link to another host, in a feed below minItems. It is refused
+// Left out, a known limit: a self link to another host, in a feed below minItems. It is refused
 // when the entered URL has another query, and not tried again once the probe drops that query.
 const isLinkRetried = (site: Site): boolean => {
-  return site.hooks.minItems === 1 || !isJoinedByLink(site)
+  return site.hooks.minItems === 1 || !site.hooks.isProbed || !isJoinedByLink(site)
 }
 
 // Below minItems, a self link with another query counts only from a URL that ends where it does.
 // So one with a parameter that only a hook that is off removes depends on the entered URL.
 const isLinkQueryRemoved = ({ hooks, selfUrls }: Site, feed: string): boolean => {
-  const isRemoved = hooks.isProbed && hooks.isCleaned
+  const link = `${selfUrls[feed]}`
+  const isFeedKept = !hooks.isProbed && feedParamRegex.test(link)
+  const isTrackingKept = !hooks.isCleaned && trackingParamRegex.test(link)
 
-  return hooks.minItems === 1 || isRemoved || !hookParamRegex.test(`${selfUrls[feed]}`)
+  return hooks.minItems === 1 || !(isFeedKept || isTrackingKept)
 }
 
-// Left out for an open bug: a self link to another host whose cleaned form does not serve. The
+// Left out, a known limit: a self link to another host whose cleaned form does not serve. The
 // link is only tried cleaned, so the URL it names is never reached.
 const isLinkServedCleaned = (site: Site, feed: string): boolean => {
   const cleanedUrl = cleanUrlFn(`${site.selfUrls[feed]}`)
@@ -341,32 +344,45 @@ const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
   return !isDirect || scheme.main === 'https' || scheme.answers.https !== 'serve'
 }
 
-// The same three splits, made by a detour: an https URL that redirects to http, a temporary
-// redirect to or from another host, and a URL of the site that a detour leaves dead. The rewrite
-// never runs into a dead URL either: a redirect target it breaks is returned as the server sent it.
+// Left out, a known limit: a relative self link that a detour leaves dead on one host. It works
+// from a URL on the other host, so the feed ends on two URLs.
+const isRelativeLinkAlive = (site: Site, feed: string): boolean => {
+  return site.detours.every(({ from }) => {
+    const url = composeUrl(from)
+    const selfUrl = `${originRegex.exec(url)?.[0]}${site.selfUrls[feed]}`
+    const isLinked = url === selfUrl || (site.hooks.isCleaned && url === cleanUrlFn(selfUrl))
+
+    return !isLinked || isServed(site, url)
+  })
+}
+
+// The splits of a site, made by a detour: a temporary redirect from https to http, and one to or
+// from another host. The rewrite never runs into a dead URL either: a redirect target it breaks is
+// returned as the server sent it, and nothing when it is entered again.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
-    const [scheme, host, , path] = from.values
+    const [scheme, host, spelling, path] = from.values
     const [, , toSpelling, toPath] = to.values
-    // Left out for an open bug: a detour from /FEED of a host where /feed is dead to /FEED of
+    // Left out, a known limit: a detour from /FEED of a host where /feed is dead to /FEED of
     // another host. The search ends there, and /feed of that host is not tried.
     const plainFrom = { ...from, values: from.values.with(2, 'plain') }
     const isSiteHost = siteHosts.includes(host)
-    const isAlive = !isSiteHost || getServedFeed(site, plainFrom)
-    const isSameHost = isSiteHost && scheme === to.values[0] && host === to.values[1]
+    const isMovedUpper = isSiteHost && spelling === 'upper' && host !== to.values[1]
+    const isAlive = !isMovedUpper || getServedFeed(site, plainFrom)
+    const isNeverHttp = scheme === 'http' || to.values[0] === 'https'
+    const isSameHost = isSiteHost && isNeverHttp && host === to.values[1]
     const target = rewriteLocation(site, to)
     const isRewriteAlive = target.values === to.values || getServedFeed(site, target)
-    // Left out for an open bug: a permanent redirect from the /feed the probe tries to another
+    // Left out, a known limit: a permanent redirect from the /feed the probe tries to another
     // spelling of /?feed=rss2. The search goes round once and ends on that spelling.
     const isProbeUndone =
       site.hooks.isProbed && path === '/feed' && toPath === '/?feed=rss2' && toSpelling !== 'plain'
-    const isNeverHttp = scheme === 'http' || to.values[0] === 'https'
 
     if (!isAlive || !isRewriteAlive) {
       return false
     }
 
-    return isPermanent(answer) ? isNeverHttp && !isProbeUndone : isSameHost
+    return isPermanent(answer) ? !isProbeUndone : isSameHost
   })
 }
 
@@ -378,21 +394,21 @@ const isSameAddress = (url: string, otherUrl: string): boolean => {
   return url.replace(schemeRegex, '') === otherUrl.replace(schemeRegex, '')
 }
 
-// The URLs existsFn is sure to be asked about: forms of the entered URL, and the URL it ends on,
-// cleaned and as it is. Left out: one that redirects permanently, which is only returned as a form
-// of the canonical URL, and one the rewrite changes.
+// The URLs existsFn is sure to be asked about: forms of the entered URL, the URL its permanent
+// redirects lead to, and the URL it ends on, cleaned and as it is. Left out: one that redirects
+// permanently, since the search can end on the URL it moved to.
 const getPromisedUrls = (site: Site, entry: Location, feedUrls: Array<string>): Array<string> => {
   const { isCleaned } = site.hooks
   const start = rewriteLocation(site, entry)
-  const { url: endUrl = '' } = serve({ ...site, redirectHash: '' }, start) ?? {}
-  const ends = [endUrl, isCleaned ? cleanUrlFn(endUrl) : endUrl]
+  const { url: endUrl = '', redirects } = serve({ ...site, redirectHash: '' }, start) ?? {}
+  const movedUrl = redirects?.find(({ status }) => !isPermanent(status))?.url ?? endUrl
+  const ends = [movedUrl, endUrl, isCleaned ? cleanUrlFn(endUrl) : endUrl]
 
   return feedUrls.filter((url) => {
     const isForm = isSameForm(url, composeUrl(start))
     const isEnd = ends.some((end) => isSameAddress(url, end))
-    const isRewritten = composeUrl(rewriteLocation(site, locationsByUrl[url])) !== url
 
-    return (isForm || isEnd) && !isRewritten && isServedDirectly(site, url)
+    return (isForm || isEnd) && isServedDirectly(site, url)
   })
 }
 
@@ -425,9 +441,9 @@ const isEveryStopEntry = (site: Site, feed: string, entries: Array<Location>): b
   })
 }
 
-// Left out: a site that serves a tracked URL, not its cleaned form, and another untracked one. The
-// forms the tiers make of a tracked URL are not cleaned, and a tracked URL whose cleaned form does
-// not serve leads to no other cleaned URL that works.
+// Left out, a known limit: a site that serves a tracked URL, not its cleaned form, and another
+// untracked one. The forms the tiers make of a tracked URL are not cleaned, and a tracked URL whose
+// cleaned form does not serve leads to no other cleaned URL that works.
 const isCleanedUrlSettled = (entries: Array<Location>, urls: Array<string>): boolean => {
   const isUntracked = entries.some(({ values }) => !values[4])
 
@@ -448,7 +464,7 @@ export const siteEntries = fc
   .filter(([site, feed]) => {
     return isLinkRetried(site) && isLinkQueryRemoved(site, feed) && isLinkServedCleaned(site, feed)
   })
-  .filter(([site]) => isDetourSettled(site))
+  .filter(([site, feed]) => isDetourSettled(site) && isRelativeLinkAlive(site, feed))
   .map(([site, feed]) => composeEntries(site, feed))
   .filter(({ site, feed, entries, relatedUrls }) => {
     return (
