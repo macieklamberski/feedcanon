@@ -356,19 +356,19 @@ const isRelativeLinkAlive = (site: Site, feed: string): boolean => {
   })
 }
 
-// The splits of a site, made by a detour: a temporary redirect from https to http, and one to or
-// from another host. The rewrite never runs into a dead URL either: a redirect target it breaks is
-// returned as the server sent it, and nothing when it is entered again.
+// The same three splits, made by a detour: an https URL that redirects to http, a temporary
+// redirect to or from another host, and a URL of the site that a detour leaves dead. The rewrite
+// never runs into a dead URL either: a redirect target it breaks is returned as the server sent it,
+// and nothing when it is entered again.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
-    const [scheme, host, spelling, path] = from.values
+    const [scheme, host, , path] = from.values
     const [, , toSpelling, toPath] = to.values
     // Left out, a known limit: a detour from /FEED of a host where /feed is dead to /FEED of
     // another host. The search ends there, and /feed of that host is not tried.
     const plainFrom = { ...from, values: from.values.with(2, 'plain') }
     const isSiteHost = siteHosts.includes(host)
-    const isMovedUpper = isSiteHost && spelling === 'upper' && host !== to.values[1]
-    const isAlive = !isMovedUpper || getServedFeed(site, plainFrom)
+    const isAlive = !isSiteHost || getServedFeed(site, plainFrom)
     const isNeverHttp = scheme === 'http' || to.values[0] === 'https'
     const isSameHost = isSiteHost && isNeverHttp && host === to.values[1]
     const target = rewriteLocation(site, to)
@@ -382,7 +382,7 @@ const isDetourSettled = (site: Site): boolean => {
       return false
     }
 
-    return isPermanent(answer) ? !isProbeUndone : isSameHost
+    return isPermanent(answer) ? isNeverHttp && !isProbeUndone : isSameHost
   })
 }
 
