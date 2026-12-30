@@ -18,7 +18,7 @@ type ParserAdapter<T> = {
 }
 ```
 
-### parse
+### `parse`
 
 Parse the feed body and return your feed type, or `undefined` if parsing fails. Both sync and async parsers are supported:
 
@@ -26,7 +26,7 @@ Parse the feed body and return your feed type, or `undefined` if parsing fails. 
 parse: (body: string) => MaybePromise<Feed | undefined>
 ```
 
-### getSelfUrl
+### `getSelfUrl`
 
 Extract the self URL from the parsed feed. This is typically the `atom:link rel="self"` or similar declaration:
 
@@ -38,7 +38,7 @@ The `responseUrl` argument is the URL the feed was fetched from. A relative self
 
 A self link in the response's `Link` header takes precedence. This one is tried only when that one fails validation.
 
-### getSignature
+### `getSignature`
 
 Return a string representing the feed's identity. Two feeds are treated as the same when their signatures are equal. Used to compare feeds when exact body matching fails:
 
