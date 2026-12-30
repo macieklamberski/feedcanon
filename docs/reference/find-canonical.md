@@ -2,7 +2,7 @@
 title: "Reference: findCanonical"
 ---
 
-# findCanonical
+# `findCanonical`
 
 The main function to find the canonical URL for a feed.
 

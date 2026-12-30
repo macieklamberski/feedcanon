@@ -12,7 +12,7 @@ Feedcanon provides callbacks to track progress and hook into the resolution flow
 | `onMatch` | Input URL is parsed, then each time a URL matches the initial response | `{ url, response, feed }` |
 | `onExists` | `existsFn` finds URL in database | `{ url, data }` |
 
-## onFetch
+## `onFetch`
 
 Fires after every HTTP request, whether successful or not.
 
@@ -41,7 +41,7 @@ The `response` object contains:
 - Tracking redirect chains
 - Monitoring request counts
 
-## onMatch
+## `onMatch`
 
 Fires first for the input URL, right after its response is parsed as a feed. Then fires for every URL (self URL, probe candidate, tier candidate, HTTPS upgrade) whose content matches the initial response.
 
@@ -74,7 +74,7 @@ The callback receives:
 - Logging which candidates work
 - Building redirect maps
 
-## onExists
+## `onExists`
 
 Use `existsFn` to check if URLs already exist in your database. When found, that URL is returned immediately without further testing.
 
