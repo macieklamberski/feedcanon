@@ -27,7 +27,7 @@ type Probe = {
 }
 ```
 
-### match
+### `match`
 
 Return `true` if this probe should process the URL:
 
@@ -35,7 +35,7 @@ Return `true` if this probe should process the URL:
 match: (url) => url.searchParams.has('feed')
 ```
 
-### getCandidates
+### `getCandidates`
 
 Return candidate URLs to test, ordered by preference (cleanest first):
 
