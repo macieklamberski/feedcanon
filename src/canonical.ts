@@ -39,7 +39,6 @@ type CanonicalResult = {
   data?: unknown
   response: FetchFnResponse
   feed: unknown
-  source?: CanonicalResult // What it was cleaned or rewritten from
 }
 
 // What testing a list of candidates ends on. A result is moved when it is the target of a
@@ -235,30 +234,16 @@ const resolveCanonical = async (
     })
   }
 
-  const rejections: Record<string, boolean> = {}
-
   const cleanUrl = (url: string): string | undefined => {
     const cleanedUrl = parseHttpHref(url) && cleanServedUrl(url)
 
-    setKey(rejections, url, !cleanedUrl)
-
-    // A cleaned url resolveUrlFn refuses is not used, and the url it was cleaned from is kept.
+    // A blank answer names no cleaner form, and a cleaned url resolveUrlFn refuses is not used. The
+    // url it was cleaned from is kept.
     if (!cleanedUrl || !parseHttpHref(cleanedUrl)) {
       return
     }
 
     return cleanedUrl
-  }
-
-  // A URL cleanUrlFn answers blank for is rejected: it counts as one that does not serve the feed.
-  // A tier candidate is asked about only once it served the feed or existsFn knows it, since most
-  // candidates do neither.
-  const isRejected = (url: string): boolean => {
-    if (!Object.hasOwn(rejections, url)) {
-      cleanUrl(url)
-    }
-
-    return rejections[url]
   }
 
   const minItems = isFiniteNumber(minItemsOption) ? minItemsOption : 1
@@ -440,18 +425,14 @@ const resolveCanonical = async (
   const linkHeaderSelfUrl = getLinkHeaderSelfUrl(linkHeader)
   let feedSelfUrl: string | undefined
   let itemCount: number | undefined
-  const joinedUrls: Array<string | undefined> = []
-
-  const joinUrl: typeof hooks.resolveUrl = (url, baseUrl) => {
-    const joinedUrl = hooks.resolveUrl(url, baseUrl)
-
-    joinedUrls.push(joinedUrl)
-
-    return joinedUrl
-  }
 
   try {
-    feedSelfUrl = parser.getSelfUrl(initialResponseFeed, initialBaseUrl, hooks.repairUrl, joinUrl)
+    feedSelfUrl = parser.getSelfUrl(
+      initialResponseFeed,
+      initialBaseUrl,
+      hooks.repairUrl,
+      hooks.resolveUrl,
+    )
     itemCount = parser.getItemCount?.(initialResponseFeed)
   } catch (error) {
     callQuietly(onError, error, { phase: 'parser', url: initialRequestUrl })
@@ -461,10 +442,7 @@ const resolveCanonical = async (
 
   const hasFewItems = isPresent(itemCount) && itemCount < minItems
   const resolvedHeaderSelfUrl = hooks.resolveUrl(linkHeaderSelfUrl, initialBaseUrl)
-  // A URL the parser joined holds the server's spelling of its base, which a second repair breaks.
-  const resolvedFeedSelfUrl = joinedUrls.includes(feedSelfUrl)
-    ? feedSelfUrl
-    : hooks.resolveUrl(feedSelfUrl, initialBaseUrl)
+  const resolvedFeedSelfUrl = hooks.resolveUrl(feedSelfUrl, initialBaseUrl)
 
   for (const resolvedSelfUrl of [resolvedHeaderSelfUrl, resolvedFeedSelfUrl]) {
     if (!resolvedSelfUrl) {
@@ -472,11 +450,7 @@ const resolveCanonical = async (
     }
 
     const selfRequestUrl = rewriteUrl(resolvedSelfUrl)
-    let cleanedSelfRequestUrl = cleanUrl(selfRequestUrl) ?? selfRequestUrl
-
-    if (isRejected(cleanedSelfRequestUrl)) {
-      cleanedSelfRequestUrl = selfRequestUrl
-    }
+    const cleanedSelfRequestUrl = cleanUrl(selfRequestUrl) ?? selfRequestUrl
 
     if (!selfRequestUrls.includes(cleanedSelfRequestUrl)) {
       selfRequestUrls.push(cleanedSelfRequestUrl)
@@ -591,39 +565,15 @@ const resolveCanonical = async (
     response: FetchFnResponse,
     requestUrl: string,
   ): string | undefined => {
-    const finalUrl = parseServedHref(response.url)
-
-    if (finalUrl === requestUrl) {
-      return isRejected(requestUrl) ? undefined : requestUrl
+    if (parseServedHref(response.url) === requestUrl) {
+      return requestUrl
     }
 
-    const sourceUrl = parseServedHref(getKeptUrl(requestUrl, response))
-
-    if (!sourceUrl) {
-      return
-    }
-
-    const redirectUrls = response.redirects?.map((redirect) => parseHttpHref(redirect.url)) ?? []
-
-    return [sourceUrl, finalUrl, requestUrl, ...redirectUrls.reverse()].find((url) => {
-      return url && !isRejected(url)
-    })
-  }
-
-  // Whether a match has a URL it can be kept under. A rejected URL that redirects to an accepted
-  // one still leads there.
-  const hasAcceptedUrl = (response: FetchFnResponse, requestUrl: string): boolean => {
-    return !isRejected(requestUrl) || !!getFetchedSourceUrl(response, requestUrl)
+    return parseServedHref(getKeptUrl(requestUrl, response))
   }
 
   // Phases can adopt the same URL again, so each URL is looked up in existsFn once.
   const existingData: Record<string, unknown> = {}
-
-  // Every URL that served the feed, rejected ones included, for a search that ends on a rejected
-  // URL to go on from.
-  const servedResults: Array<CanonicalResult> = [
-    { url: initialRequestUrl, response: initialResponse, feed: initialResponseFeed },
-  ]
 
   // A server can add a query itself, such as WooCommerce redirecting /feed/ to /feed/?v=<hash>. Two
   // URLs that end on one URL with a query serve one feed.
@@ -634,7 +584,7 @@ const resolveCanonical = async (
   }
 
   // Fetch URL and compare with initial response. Returns response if match, undefined otherwise.
-  // A match whose every URL is rejected is no match. With a source, it must end where that did.
+  // With a source, it must end where that did.
   const fetchAndCompare = async (
     url: string,
     source?: CanonicalResult,
@@ -642,7 +592,7 @@ const resolveCanonical = async (
     if (comparedResponses.has(url)) {
       const comparedResponse = comparedResponses.get(url)
 
-      if (!comparedResponse || !hasAcceptedUrl(comparedResponse, url)) {
+      if (!comparedResponse) {
         return
       }
 
@@ -679,15 +629,6 @@ const resolveCanonical = async (
       return
     }
 
-    // A response that lands on a non-http URL is not trusted to search on from.
-    if (parseHttpHref(response.url)) {
-      servedResults.push({ url, response, feed: initialResponseFeed })
-    }
-
-    if (!hasAcceptedUrl(response, url)) {
-      return
-    }
-
     comparedResponses.set(url, response)
     reportMatch(url, response)
 
@@ -698,7 +639,7 @@ const resolveCanonical = async (
   // no items can compare equal. So a URL with another query than the source serves the feed only
   // when both end on one URL.
   const isOtherQuery = async (url: string, source: CanonicalResult): Promise<boolean> => {
-    if (!hasFewItems || isRejected(source.url)) {
+    if (!hasFewItems) {
       return false
     }
 
@@ -740,7 +681,7 @@ const resolveCanonical = async (
 
       const data = existingData[lookupUrl]
 
-      if (isNullish(data) || isRejected(lookupUrl)) {
+      if (isNullish(data)) {
         continue
       }
 
@@ -766,17 +707,13 @@ const resolveCanonical = async (
     }
   }
 
-  // An adopted result, or the URL existsFn knows in its place: its own, then each one it was
-  // cleaned or rewritten from, then the final URL of each response, which served the feed too.
-  const findCanonicalResult = async (result: CanonicalResult): Promise<CanonicalResult> => {
-    const results = [result]
-
-    // Without existsFn there is nobody to ask, and cleanUrlFn would be called for nothing.
-    for (let { source } = result; existsFn && source; source = source.source) {
-      results.push(source)
-    }
-
-    for (const verifiedResult of results) {
+  // An adopted result, or the URL existsFn knows in its place: its own, then the one it was cleaned
+  // or rewritten from, then the final URL of each response, which served the feed too.
+  const findCanonicalResult = async (
+    result: CanonicalResult,
+    source = result,
+  ): Promise<CanonicalResult> => {
+    for (const verifiedResult of [result, source]) {
       const existingUrl = await findExistingUrl(verifiedResult.url, verifiedResult)
 
       if (existingUrl) {
@@ -784,7 +721,7 @@ const resolveCanonical = async (
       }
     }
 
-    for (const response of new Set(results.map(({ response }) => response))) {
+    for (const response of new Set([result.response, source.response])) {
       const finalUrl = parseServedHref(response.url)
 
       if (!finalUrl) {
@@ -831,27 +768,18 @@ const resolveCanonical = async (
     }
 
     const targetUrl = getFetchedSourceUrl(rewrittenResponse, rewrittenUrl) ?? rewrittenUrl
-    const fetchedResult = createResult(fetchedUrl, response)
-    const targetResult = createResult(targetUrl, rewrittenResponse, fetchedResult)
 
     // A target the rewrites would change again undoes the rewrite, so the rewritten URL is kept.
-    if (
-      targetUrl === rewrittenUrl ||
-      (rewriteUrl(targetUrl) !== targetUrl && !isRejected(rewrittenUrl))
-    ) {
-      return adoptCleanedUrl(rewrittenUrl, rewrittenUrl, rewrittenResponse, targetResult)
+    if (targetUrl === rewrittenUrl || rewriteUrl(targetUrl) !== targetUrl) {
+      return adoptCleanedUrl(rewrittenUrl, rewrittenUrl, rewrittenResponse)
     }
 
     // A rewritten URL that redirects permanently is not where the feed lives, so its target is.
-    return adoptCleanedUrl(targetUrl, rewrittenUrl, rewrittenResponse, fetchedResult)
+    return adoptCleanedUrl(targetUrl, rewrittenUrl, rewrittenResponse)
   }
 
-  const createResult = (
-    url: string,
-    response: FetchFnResponse,
-    source?: CanonicalResult,
-  ): CanonicalResult => {
-    return { url, response, feed: initialResponseFeed, source }
+  const createResult = (url: string, response: FetchFnResponse): CanonicalResult => {
+    return { url, response, feed: initialResponseFeed }
   }
 
   // A cleaned URL is one nobody fetched, so it is used only once verified to serve the same feed,
@@ -860,20 +788,19 @@ const resolveCanonical = async (
     url: string,
     requestUrl: string,
     response: FetchFnResponse,
-    source?: CanonicalResult,
     earlierUrls: Array<string> = [],
   ): Promise<CanonicalResult> => {
-    const result = createResult(url, response, source)
+    const result = createResult(url, response)
     const cleanedUrl = cleanUrl(url)
 
-    if (!cleanedUrl || cleanedUrl === url || isRejected(cleanedUrl)) {
+    if (!cleanedUrl || cleanedUrl === url) {
       return result
     }
 
     // The request that led to the URL was for the cleaned one, so it serves the feed. One requested
     // earlier closes a cycle of redirects, which costs no new request, so maxHops cannot end it.
     if (cleanedUrl === requestUrl || earlierUrls.includes(cleanedUrl)) {
-      return createResult(requestUrl, response, result)
+      return createResult(requestUrl, response)
     }
 
     const cleanedResponse = await fetchAndCompare(cleanedUrl)
@@ -886,21 +813,16 @@ const resolveCanonical = async (
 
     // A target the rewrites turn into the cleaned URL undoes a rewrite, so the cleaned URL is kept.
     if (targetUrl !== cleanedUrl && rewriteUrl(targetUrl) === cleanedUrl) {
-      const targetResult = createResult(targetUrl, cleanedResponse, result)
-
-      return createResult(cleanedUrl, cleanedResponse, targetResult)
+      return createResult(cleanedUrl, cleanedResponse)
     }
 
     // A server that names a new URL each time cannot keep the cleaning going.
     if (targetUrl === cleanedUrl || hopCount > maxHops) {
-      return createResult(targetUrl, cleanedResponse, result)
+      return createResult(targetUrl, cleanedResponse)
     }
 
     // A cleaned URL that redirects permanently is not where the feed lives, so its target is.
-    return adoptCleanedUrl(targetUrl, cleanedUrl, cleanedResponse, result, [
-      ...earlierUrls,
-      requestUrl,
-    ])
+    return adoptCleanedUrl(targetUrl, cleanedUrl, cleanedResponse, [...earlierUrls, requestUrl])
   }
 
   // The URL a matched response is kept under: where it lives after permanent redirects, cleaned
@@ -912,14 +834,10 @@ const resolveCanonical = async (
     fallback = { url: requestUrl, response },
   ): Promise<CanonicalResult> => {
     const sourceUrl = getFetchedSourceUrl(response, requestUrl)
+    const source = sourceUrl ? { url: sourceUrl, response } : fallback
+    const adoptedResult = await adoptRewrittenUrl(source.url, requestUrl, source.response)
 
-    if (!sourceUrl) {
-      return findCanonicalResult(
-        await adoptRewrittenUrl(fallback.url, requestUrl, fallback.response),
-      )
-    }
-
-    return findCanonicalResult(await adoptRewrittenUrl(sourceUrl, requestUrl, response))
+    return findCanonicalResult(adoptedResult, createResult(source.url, source.response))
   }
 
   // An https URL that redirects permanently to http leaves https, so the https form of its target
@@ -969,13 +887,8 @@ const resolveCanonical = async (
   const urlsToTry: Array<string> = []
 
   for (const selfRequestUrl of selfRequestUrls) {
-    // A rejected self URL is only a way to other URLs, needed when the response URL is rejected.
-    if (isRejected(selfRequestUrl) && !isRejected(initialResult.url)) {
-      continue
-    }
-
     // A self URL equal to the response URL is already verified, so the ones after it are not tried.
-    if (selfRequestUrl === initialResult.url && !isRejected(selfRequestUrl)) {
+    if (selfRequestUrl === initialResult.url) {
       break
     }
 
@@ -1032,13 +945,9 @@ const resolveCanonical = async (
     }
   }
 
-  const probeFrom = (url: string): Promise<CanonicalResult | undefined> => {
-    return applyProbes(url, probes, testProbeCandidate, (error) => {
-      callQuietly(onError, error, { phase: 'probe', url })
-    })
-  }
-
-  const probeResult = await probeFrom(probeSourceUrl)
+  const probeResult = await applyProbes(probeSourceUrl, probes, testProbeCandidate, (error) => {
+    callQuietly(onError, error, { phase: 'probe', url: probeSourceUrl })
+  })
 
   if (isPresent(probeResult?.data)) {
     return probeResult
@@ -1072,8 +981,8 @@ const resolveCanonical = async (
   ): Promise<CandidateTest | undefined> => {
     for (const candidateUrl of urls) {
       // The source was verified when adopted. Reaching it means no earlier tier served the feed,
-      // so it wins over every later one, unless cleanUrlFn rejects it.
-      if (isVerifiedReused && candidateUrl === source.url && !isRejected(candidateUrl)) {
+      // so it wins over every later one.
+      if (isVerifiedReused && candidateUrl === source.url) {
         return
       }
 
@@ -1086,17 +995,6 @@ const resolveCanonical = async (
       const candidateResponse = await fetchAndCompare(candidateUrl)
 
       if (!candidateResponse) {
-        const hasServed = servedResults.some(({ url }) => url === candidateUrl)
-
-        // An http candidate that served the feed and is rejected can be accepted over https.
-        if (hasServed && candidateUrl.startsWith('http://')) {
-          const httpsTest = await testCandidates([upgradeScheme(candidateUrl)], source)
-
-          if (httpsTest) {
-            return httpsTest
-          }
-        }
-
         continue
       }
 
@@ -1107,25 +1005,13 @@ const resolveCanonical = async (
       }
 
       // The feed lives at the permanent redirect target, so the search moves there, known or not.
-      // An adopted result was looked up in existsFn already, but the final URL of this response was
-      // not. A response URL whose cleaned form failed verification matches uncleaned.
+      // An adopted result was looked up in existsFn already. A response URL whose cleaned form failed
+      // verification matches uncleaned.
       const adoptedResults = isVerifiedReused ? [source, initialResult] : []
-      let adoptedResult = adoptedResults.find(({ url }) => {
-        const isTarget = url === cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
-
-        return isTarget && !isRejected(url)
-      })
-
-      if (!adoptedResult) {
-        adoptedResult = await findCanonicalResult(
-          await adoptRewrittenUrl(candidateResponseUrl, candidateUrl, candidateResponse),
-        )
-      } else if (existsFn) {
-        adoptedResult = await findCanonicalResult({
-          ...adoptedResult,
-          source: createResult(candidateResponseUrl, candidateResponse),
-        })
-      }
+      const adoptedResult =
+        adoptedResults.find(({ url }) => {
+          return url === cleanUrl(candidateResponseUrl) || url === candidateResponseUrl
+        }) ?? (await adoptResponseUrl(candidateResponse, candidateUrl))
 
       const targetResult = await adoptHttpsTarget(candidateUrl, adoptedResult)
 
@@ -1257,30 +1143,13 @@ const resolveCanonical = async (
     const httpsResult = await testHttpsUrl(httpsUrl)
 
     // The https form of the URL the winner's response ended on, then of the URL its https form's
-    // response ended on, then of each http URL that cleans to the winner, is tried next: rewritten and
-    // cleaned, then rewritten, then as it is.
+    // response ended on, is tried next: rewritten and cleaned, then rewritten, then as it is.
     if (!httpsResult) {
       const httpsResponse = comparedResponses.get(httpsUrl)
       const endUrls = [winningResult.response.url]
 
       if (httpsResponse) {
         endUrls.push(httpsResponse.url)
-      }
-
-      // A cleaned URL can fail over https where the URL it was cleaned from works. That URL is the
-      // requested one or the one a redirect led to.
-      const servedUrls = servedResults.flatMap(({ url, response }) => [url, response.url])
-
-      for (const url of servedUrls) {
-        const cleanedUrl = cleanUrl(url)
-
-        if (!cleanedUrl || cleanedUrl === url || !url.startsWith('http://')) {
-          continue
-        }
-
-        if (getComparableUrl(cleanedUrl) === getComparableUrl(winningUrl)) {
-          endUrls.push(url)
-        }
       }
 
       for (const endUrl of endUrls) {
@@ -1301,20 +1170,6 @@ const resolveCanonical = async (
           }
 
           const httpsFinalResult = await testHttpsUrl(url)
-
-          if (
-            httpsFinalResult &&
-            isNullish(httpsFinalResult.data) &&
-            isSearchable(httpsFinalResult)
-          ) {
-            // The first cleaner form that serves the feed wins, unless that one ends on http and
-            // existsFn doesn't know it.
-            const cleanerResult = await searchFrom(httpsFinalResult)
-
-            if (isPresent(cleanerResult.data) || isResultOverHttps(cleanerResult)) {
-              return cleanerResult
-            }
-          }
 
           if (httpsFinalResult) {
             return httpsFinalResult
@@ -1346,38 +1201,5 @@ const resolveCanonical = async (
     return httpsResult
   }
 
-  let searchResult = await searchFrom(candidateSource)
-
-  // A search can end on a rejected URL only when it started there. It goes on from each other URL
-  // that served the feed, which the searches add to.
-  for (const servedResult of servedResults) {
-    if (!isRejected(searchResult.url)) {
-      break
-    }
-
-    if (isSearchable(servedResult)) {
-      searchResult = await searchFrom(servedResult)
-    } else if (!isRejected(servedResult.url)) {
-      searchResult = await findCanonicalResult(servedResult)
-    }
-  }
-
-  if (isRejected(searchResult.url)) {
-    return
-  }
-
-  // The winner can be a URL no probe has seen, such as the source without its www.
-  if (isNullish(searchResult.data) && searchResult.url !== probeSourceUrl) {
-    const winnerProbeResult = await probeFrom(searchResult.url)
-
-    if (isPresent(winnerProbeResult?.data)) {
-      return winnerProbeResult
-    }
-
-    if (winnerProbeResult && isSearchable(winnerProbeResult)) {
-      searchResult = await searchFrom(winnerProbeResult)
-    }
-  }
-
-  return searchResult
+  return searchFrom(candidateSource)
 }
