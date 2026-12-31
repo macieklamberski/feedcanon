@@ -2,6 +2,7 @@ import { vitepress } from 'ogier/adapters'
 import { dark } from 'ogier/themes'
 import { defineConfig } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
+import { docsMarkdown } from './docs-theme/markdown.ts'
 
 const indexMdRegex = /index\.md$/
 const mdRegex = /\.md$/
@@ -29,6 +30,7 @@ export default defineConfig({
   description:
     'Find the canonical URL for any web feed by comparing actual content. Turn messy feed URLs into their cleanest form.',
   lastUpdated: true,
+  markdown: docsMarkdown,
   cleanUrls: true,
   sitemap: {
     hostname,
@@ -129,6 +131,9 @@ export default defineConfig({
     ],
     search: {
       provider: 'local',
+    },
+    lastUpdated: {
+      formatOptions: { dateStyle: 'medium', forceLocale: true },
     },
     socialLinks: [
       {
