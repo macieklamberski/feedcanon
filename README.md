@@ -41,9 +41,10 @@ This is a simplified flow. For complete details, see [How It Works](https://feed
 1. Fetch the input URL and parse the feed to establish reference content.
 2. Extract the feed's declared self URL from the `Link` header or the feed (if present).
 3. Validate the self URL by fetching and comparing content.
-4. Generate URL candidates ordered from cleanest to least clean.
-5. Test candidates in order: the first one serving identical content wins.
-6. Upgrade HTTP to HTTPS if both serve identical content.
+4. Test other forms of the URL with probes (if configured).
+5. Generate URL candidates ordered from cleanest to least clean.
+6. Test candidates in order: the first one serving identical content wins.
+7. Upgrade HTTP to HTTPS if both serve identical content.
 
 ### Customization
 
@@ -55,6 +56,7 @@ Feedcanon is designed to be flexible. Every major component can be replaced or e
 - **Custom parser**: bring your own parser (Feedsmith by default).
 - **Custom tiers**: define your own URL normalization tiers.
 - **Custom rewrites**: add rewrites to normalize domain aliases (like FeedBurner).
+- **Custom probes**: add probes to test other forms of a URL (like WordPress feeds).
 
 ## Quick Start
 
@@ -63,7 +65,7 @@ Basic installation and common usage patterns. For a full overview, visit the [do
 ### Installation
 
 ```bash
-npm install feedcanon
+npm install feedcanon@2 feedsmith@3
 ```
 
 ### Basic Usage

@@ -21,18 +21,18 @@ Finds the canonical URL for a given feed URL by fetching, parsing, and testing U
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `parser` | [`ParserAdapter`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | [`defaultParser`](https://github.com/macieklamberski/feedcanon/blob/main/src/defaults.ts) | Custom feed parser. See [Feed Parsing](/guides/customization/feed-parsing) |
-| `fetchFn` | [`FetchFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | [`defaultFetch`](https://github.com/macieklamberski/feedcanon/blob/main/src/defaults.ts) | Custom fetch function. See [Data Fetching](/guides/customization/data-fetching) |
+| `parser` | [`ParserAdapter`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | [`defaultParser`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/defaults.ts) | Custom feed parser. See [Feed Parsing](/guides/customization/feed-parsing) |
+| `fetchFn` | [`FetchFn`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | [`defaultFetch`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/defaults.ts) | Custom fetch function. See [Data Fetching](/guides/customization/data-fetching) |
 | `cleanUrlFn` | `(url: string) => string` | — | Clean URLs before candidate generation (e.g. [urlpurify](https://github.com/macieklamberski/urlpurify)). Query edits are trusted, a changed host or path is verified first. See [URL Tiers](/guides/customization/url-tiers#strip-tracking-params) |
-| `existsFn` | [`ExistsFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Database lookup function. See [Using Callbacks](/guides/callbacks#onexists) |
-| `tiers` | [`Tier[]`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | [`defaultTiers`](https://github.com/macieklamberski/feedcanon/blob/main/src/defaults.ts) | URL normalization tiers. See [URL Tiers](/guides/customization/url-tiers) |
-| `rewrites` | [`Rewrite[]`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | URL rewrites. See [URL Rewrites](/guides/customization/url-rewrites) |
-| `probes` | [`Probe[]`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | URL probes for testing alternate URL forms. See [URL Probes](/guides/customization/url-probes) |
+| `existsFn` | [`ExistsFn`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | Database lookup function. See [Using Callbacks](/guides/callbacks#onexists) |
+| `tiers` | [`Tier[]`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | [`defaultTiers`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/defaults.ts) | URL normalization tiers. See [URL Tiers](/guides/customization/url-tiers) |
+| `rewrites` | [`Rewrite[]`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | URL rewrites. See [URL Rewrites](/guides/customization/url-rewrites) |
+| `probes` | [`Probe[]`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | URL probes for testing alternate URL forms. See [URL Probes](/guides/customization/url-probes) |
 | `maxHops` | `number` | `20` | After this many redirects in one call, the search stops moving to further redirect targets. Every redirect counts, temporary ones and those of failed requests included. With `0` the search never moves to a redirect target. The search also stops moving after twice as many targets, which only a `cleanUrlFn` that returns a new URL on every call reaches. A value that is not a finite number counts as the default. See [How It Works](/how-it-works) |
-| `onFetch` | [`OnFetchFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback after each fetch. See [Using Callbacks](/guides/callbacks#onfetch) |
-| `onMatch` | [`OnMatchFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback when URL matches. See [Using Callbacks](/guides/callbacks#onmatch) |
-| `onExists` | [`OnExistsFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback when URL exists. See [Using Callbacks](/guides/callbacks#onexists) |
-| `onCanonical` | [`OnCanonicalFn`](https://github.com/macieklamberski/feedcanon/blob/main/src/types.ts) | — | Callback with the returned URL and the response that served it, the place to read the canonical response. See [Using Callbacks](/guides/callbacks#oncanonical) |
+| `onFetch` | [`OnFetchFn`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | Callback after each fetch. See [Using Callbacks](/guides/callbacks#onfetch) |
+| `onMatch` | [`OnMatchFn`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | Callback when URL matches. See [Using Callbacks](/guides/callbacks#onmatch) |
+| `onExists` | [`OnExistsFn`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | Callback when URL exists. See [Using Callbacks](/guides/callbacks#onexists) |
+| `onCanonical` | [`OnCanonicalFn`](https://github.com/macieklamberski/feedcanon/blob/2.x/src/types.ts) | — | Callback with the returned URL and the response that served it, the place to read the canonical response. See [Using Callbacks](/guides/callbacks#oncanonical) |
 
 #### Returns
 
