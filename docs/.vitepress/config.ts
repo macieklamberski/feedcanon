@@ -107,7 +107,10 @@ export default defineConfig({
       },
       {
         text: 'API Reference',
-        items: [{ text: 'findCanonical', link: '/reference/find-canonical' }],
+        items: [
+          { text: 'findCanonical', link: '/reference/find-canonical' },
+          { text: 'Types', link: '/reference/types' },
+        ],
       },
       {
         text: 'Migration',

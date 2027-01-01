@@ -33,9 +33,10 @@ https://feeds.feedburner.com/kottke/ ──┘
 1. Fetch the input URL and parse the feed to establish reference content.
 2. Extract the feed's declared self URL from the `Link` header or the feed (if present).
 3. Validate the self URL by fetching and comparing content.
-4. Generate URL candidates ordered from cleanest to least clean.
-5. Test candidates in order: the first one serving identical content wins.
-6. Upgrade HTTP to HTTPS if both serve identical content.
+4. Test other forms of the URL with probes (if configured).
+5. Generate URL candidates ordered from cleanest to least clean.
+6. Test candidates in order: the first one serving identical content wins.
+7. Upgrade HTTP to HTTPS if both serve identical content.
 
 See [How It Works](/how-it-works) for detailed explanation of each step.
 
@@ -44,8 +45,10 @@ See [How It Works](/how-it-works) for detailed explanation of each step.
 Feedcanon is designed to be flexible. Every major component can be replaced or extended.
 
 - **Progress callbacks**: monitor the process with `onFetch`, `onMatch`, `onExists`, and `onCanonical` callbacks.
+- **Error reporting**: receive the errors Feedcanon catches with `onError`.
 - **Database lookup**: use `existsFn` to check if a URL already exists in your database.
 - **Custom fetch**: use your own HTTP client (Axios, Got, Ky, etc.).
 - **Custom parser**: bring your own parser (Feedsmith by default).
 - **Custom tiers**: define your own URL normalization tiers.
 - **Custom rewrites**: add rewrites to normalize domain aliases (like FeedBurner).
+- **Custom probes**: add probes to test other forms of a URL (like WordPress feeds).
