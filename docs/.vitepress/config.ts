@@ -76,6 +76,14 @@ export default defineConfig({
         'data-api': '/beat.json',
       },
     ],
+    [
+      'script',
+      {
+        defer: '',
+        src: 'https://cdn.highseat.com/script.js',
+        'data-site': 'site_j8p4j4779x7z4ruqz6pxh',
+      },
+    ],
   ],
   themeConfig: {
     outline: {
