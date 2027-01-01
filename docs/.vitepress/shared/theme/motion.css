@@ -8,18 +8,19 @@
   scroll-behavior: smooth;
 }
 
+/* biome-ignore format: Biome versions indent this list differently. */
 *:not(
-    .VPSidebar,
-    .VPSidebarItem .items,
-    .VPSidebarItem .caret-icon,
-    .VPBackdrop,
-    .VPNavScreen,
-    .VPNavScreen > .container,
-    .VPFlyout > .menu,
-    .VPLocalNavOutlineDropdown .icon,
-    .VPLocalNavOutlineDropdown .items,
-    .outline-marker
-  ),
+  .VPSidebar,
+  .VPSidebarItem .items,
+  .VPSidebarItem .caret-icon,
+  .VPBackdrop,
+  .VPNavScreen,
+  .VPNavScreen > .container,
+  .VPFlyout > .menu,
+  .VPLocalNavOutlineDropdown .icon,
+  .VPLocalNavOutlineDropdown .items,
+  .outline-marker
+),
 *::before,
 *::after,
 :root .VPSwitch.VPSwitchAppearance .icon [class^='vpi-'] {
