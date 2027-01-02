@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import { vitepress } from 'ogier/adapters'
 import { dark } from 'ogier/themes'
 import { defineConfig } from 'vitepress'
+import llmstxt from 'vitepress-plugin-llms'
+import { docsMarkdown } from './shared/markdown.ts'
 
 const indexMdRegex = /index\.md$/
 const mdRegex = /\.md$/
@@ -29,9 +31,20 @@ export default defineConfig({
   description:
     'Find the canonical URL for any web feed by comparing actual content. Turn messy feed URLs into their cleanest form.',
   lastUpdated: true,
+  markdown: docsMarkdown,
   cleanUrls: true,
   sitemap: {
     hostname,
+  },
+  vite: {
+    plugins: [
+      llmstxt({
+        excludeIndexPage: false,
+        generateLLMsFullTxt: false,
+        injectLLMHint: false,
+        stripHTML: false,
+      }),
+    ],
   },
   buildEnd: og.buildEnd,
   transformHead: (context) => {
@@ -62,6 +75,14 @@ export default defineConfig({
         src: '/beat.js',
         'data-domain': 'feedcanon.dev',
         'data-api': '/beat.json',
+      },
+    ],
+    [
+      'script',
+      {
+        defer: '',
+        src: 'https://cdn.highseat.com/script.js',
+        'data-site': 'site_j8p4j4779x7z4ruqz6pxh',
       },
     ],
   ],
@@ -119,6 +140,9 @@ export default defineConfig({
     ],
     search: {
       provider: 'local',
+    },
+    lastUpdated: {
+      formatOptions: { dateStyle: 'medium', forceLocale: true },
     },
     socialLinks: [
       {
