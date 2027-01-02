@@ -5,5 +5,17 @@
     "kvalita/biome-trousse",
     "kvalita/biome-locales",
     "kvalita/biome-url-hooks"
+  ],
+  "overrides": [
+    {
+      "includes": ["src/cli.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    }
   ]
 }
