@@ -12,6 +12,7 @@ Feedcanon provides callbacks to track progress and hook into the resolution flow
 | `onMatch` | URL matches initial response | `{ url, response, feed }` |
 | `onExists` | The returned URL was found by `existsFn` | `{ url, data }` |
 | `onCanonical` | Once, with the returned URL | `{ url, response, feed }` |
+| `onError` | Feedcanon catches an error | `error, { phase, url }` |
 
 ::: details Errors and async callbacks
 Callbacks are called synchronously and not awaited. If a callback throws, or `existsFn` throws or rejects, `findCanonical` stops and returns `undefined`. A rejection from an async callback goes to `onError` and does not stop the search, so it can arrive after `findCanonical` has returned.
@@ -139,6 +140,38 @@ The callback receives:
 | `feed` | `TFeed` | Parsed feed object |
 
 The callback does not fire when `findCanonical` returns `undefined`.
+
+## `onError`
+
+Fires for each error Feedcanon catches, whether it comes from one of your functions or from the parser. `findCanonical` does not throw these errors, so a bug in your `existsFn` looks like an unreachable feed without this callback.
+
+```typescript
+import { findCanonical } from 'feedcanon'
+
+const url = await findCanonical('https://example.com/feed', {
+  existsFn: async (url) => {
+    throw new Error('Database is down')
+  },
+  onError: (error, { phase, url }) => {
+    console.error(`${phase} failed for ${url}:`, error)
+  },
+})
+
+// url: undefined
+// Logs: existsFn failed for https://example.com/feed: Error: Database is down
+```
+
+The callback receives two arguments:
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `error` | `unknown` | The error that was thrown |
+| `context` | [`ErrorContext`](/reference/types#errorcontext) | The `phase` the error came from, and the `url` it was working on |
+
+Some errors end the call and others only skip a step. [`ErrorContext`](/reference/types#errorcontext) lists what each `phase` does.
+
+> [!NOTE]
+> An error thrown by `fetchFn` counts as a failed request and does not reach `onError`. An error thrown by `onError` itself is ignored.
 
 ## Examples
 

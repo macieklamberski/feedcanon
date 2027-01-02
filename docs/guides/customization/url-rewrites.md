@@ -47,7 +47,7 @@ rewrite: (url) => {
 
 ### FeedBurner
 
-Transforms various FeedBurner domain aliases. Since FeedBurner URL structure is well-known, the rewrite also normalizes URLs (strips query params, trailing slashes, etc.):
+`feedburnerRewrite` transforms various FeedBurner domain aliases. Since FeedBurner URL structure is well-known, the rewrite also normalizes URLs (strips query params, trailing slashes, etc.):
 
 | From | To |
 |------|-----|
@@ -56,7 +56,7 @@ Transforms various FeedBurner domain aliases. Since FeedBurner URL structure is 
 
 ### Blogger / Blogspot
 
-Transforms Blogger and Blogspot URLs to canonical form. Since Blogger/Blogspot URL structure is well-known, the rewrite also normalizes URLs:
+`bloggerRewrite` transforms Blogger and Blogspot URLs to canonical form. Since Blogger/Blogspot URL structure is well-known, the rewrite also normalizes URLs:
 
 | From | To |
 |------|-----|
@@ -78,7 +78,7 @@ Transformations applied:
 
 ### Medium
 
-Transforms the two spellings of a Medium user feed into the one the feed names as its own URL. Both serve the same feed:
+`mediumRewrite` transforms the two spellings of a Medium user feed into the one the feed names as its own URL. Both serve the same feed:
 
 | From | To |
 |------|-----|
@@ -92,10 +92,10 @@ A publication under its own `medium.com` subdomain is left as given.
 ### Using Built-in Rewrites
 
 ```typescript
-import { findCanonical, feedburnerRewrite, bloggerRewrite } from 'feedcanon'
+import { bloggerRewrite, feedburnerRewrite, findCanonical, mediumRewrite } from 'feedcanon'
 
 const url = await findCanonical('https://feedproxy.google.com/example', {
-  rewrites: [feedburnerRewrite, bloggerRewrite],
+  rewrites: [feedburnerRewrite, bloggerRewrite, mediumRewrite],
 })
 ```
 
