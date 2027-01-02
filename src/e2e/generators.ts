@@ -266,14 +266,11 @@ const selfUrl = fc.oneof(
   fc.constantFrom('https://nowhere.example.net/feed', '//www.blog.example.com/feed#self'),
 )
 
-const schemeAnswer = fc.oneof(fc.constant<Answer>('serve'), moved)
-
 const site: fc.Arbitrary<Site> = fc.record({
   parts: fc.tuple(
-    // Left out: a temporary redirect between http and https. An https URL that redirects to http
-    // with a 302, 303 or 307 is kept, so it splits from the http one. An https URL reached from
-    // http that way is returned as it is, and its cleaner forms are not tried.
-    composePart(schemes, { https: schemeAnswer, http: schemeAnswer }),
+    // An https URL that redirects to http with a 302, 303 or 307 is kept, so it splits from
+    // the http one.
+    composePart(schemes, { https: fc.oneof(fc.constant<Answer>('serve'), moved), http: any }),
     composePart(siteHosts, {
       'blog.example.com': any,
       'www.blog.example.com': any,
@@ -345,9 +342,9 @@ const isLinkServedCleaned = (site: Site, feed: string): boolean => {
   return !isJoinedByLink(site) || !site.hooks.isCleaned || isServed(site, cleanedUrl)
 }
 
-// A direct redirect to the main URL would be the same redirect between http and https.
-const isSchemeKept = ({ isDirect, parts: [{ main, answers }] }: Site): boolean => {
-  return !isDirect || answers[main === 'https' ? 'http' : 'https'] !== 'serve'
+// A direct redirect from https to the main http URL would be the same https to http redirect.
+const isHttpsKept = ({ isDirect, parts: [scheme] }: Site): boolean => {
+  return !isDirect || scheme.main === 'https' || scheme.answers.https !== 'serve'
 }
 
 // Left out, a known limit: a self link written as a path, on a host where a detour leaves it dead.
@@ -362,8 +359,8 @@ const isRelativeLinkAlive = (site: Site, feed: string): boolean => {
   })
 }
 
-// Left out: a detour from https to http, a temporary one from http to https or to or from another
-// host, and one that leaves a URL of the site dead.
+// Left out: a detour from https to http, a temporary one to or from another host, and one that
+// leaves a URL of the site dead.
 const isDetourSettled = (site: Site): boolean => {
   return site.detours.every(({ from, to, answer }) => {
     const [scheme, host, , path] = from.values
@@ -375,8 +372,8 @@ const isDetourSettled = (site: Site): boolean => {
     const isAlive = !isSiteHost || getServedFeed(site, plainFrom)
     const end = serve({ ...site, redirectHash: '' }, from)
     const endScheme = end?.url.split(':')[0]
-    const isSameScheme = [to.values[0], endScheme].every((other) => other === scheme)
-    const isSameHost = isSiteHost && isSameScheme && host === to.values[1]
+    const isNeverHttp = scheme === 'http' || (to.values[0] === 'https' && endScheme !== 'http')
+    const isSameHost = isSiteHost && isNeverHttp && host === to.values[1]
     // Left out, a known limit: a redirect target the rewrite breaks. It is returned as the server
     // sent it, and gives nothing when it is entered again.
     const target = rewriteLocation(site, to)
@@ -406,7 +403,7 @@ const isDetourSettled = (site: Site): boolean => {
       return false
     }
 
-    return isPermanent(answer) ? (scheme === 'http' || isSameScheme) && !isProbeUndone : isSameHost
+    return isPermanent(answer) ? isNeverHttp && !isProbeUndone : isSameHost
   })
 }
 
@@ -490,7 +487,7 @@ const composeEntries = (site: Site, feed: string) => {
 
 // A site with two URLs of one feed, or the same one twice when the feed has no other.
 export const siteEntries = fc
-  .tuple(site.filter(isSchemeKept).map(addSelfLinks), fc.constantFrom('posts', 'news'))
+  .tuple(site.filter(isHttpsKept).map(addSelfLinks), fc.constantFrom('posts', 'news'))
   .filter(([site, feed]) => {
     return (
       isProbeSettled(site) &&
