@@ -8,26 +8,26 @@ Basic installation and common usage patterns.
 
 ## Installation
 
-Feedcanon works in both Node and modern browsers as an ES module.
+Feedcanon is an ES module. It works in Node.js 18 or later and in modern browsers.
 
-Install the package using your preferred package manager:
+Install it together with [Feedsmith](https://github.com/macieklamberski/feedsmith) 3.0.1 or later, the peer dependency that parses the feeds. `@2` keeps you on the version these docs describe:
 
 ::: code-group
 
 ```bash [npm]
-npm install feedcanon
+npm install feedcanon@2 feedsmith@3
 ```
 
 ```bash [yarn]
-yarn add feedcanon
+yarn add feedcanon@2 feedsmith@3
 ```
 
 ```bash [pnpm]
-pnpm add feedcanon
+pnpm add feedcanon@2 feedsmith@3
 ```
 
 ```bash [bun]
-bun add feedcanon
+bun add feedcanon@2 feedsmith@3
 ```
 
 :::
