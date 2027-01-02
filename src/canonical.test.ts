@@ -1081,6 +1081,59 @@ describe('findCanonical', () => {
         expect(await findCanonical(value, options)).toBe(value)
       })
 
+      it('should return the HTTPS URL an HTTP winner ends on when its cleaner form moved to HTTP', async () => {
+        const value = 'http://example.org/feed'
+        const expected = 'https://www.example.com/feed/'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.org/feed': {
+              body: '<feed></feed>',
+              url: 'https://www.example.com/feed/',
+              redirects: [{ url: 'http://example.org/feed', status: 302 }],
+            },
+            'https://www.example.com/feed/': { body: '<feed></feed>' },
+            'https://www.example.com/feed': {
+              body: '<feed></feed>',
+              url: 'https://cdn.example.com/feed?token=1',
+              redirects: [
+                { url: 'https://www.example.com/feed', status: 301 },
+                { url: 'http://www.example.com/feed', status: 302 },
+              ],
+            },
+          }),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
+      it('should return the HTTP URL existsFn knows that the cleaner form of an HTTPS URL moved to', async () => {
+        const value = 'http://example.org/feed'
+        const expected = 'http://www.example.com/feed'
+        const options = toOptions({
+          fetchFn: createMockFetch({
+            'http://example.org/feed': {
+              body: '<feed></feed>',
+              url: 'https://www.example.com/feed/',
+              redirects: [{ url: 'http://example.org/feed', status: 302 }],
+            },
+            'https://www.example.com/feed/': { body: '<feed></feed>' },
+            'https://www.example.com/feed': {
+              body: '<feed></feed>',
+              url: 'https://cdn.example.com/feed?token=1',
+              redirects: [
+                { url: 'https://www.example.com/feed', status: 301 },
+                { url: 'http://www.example.com/feed', status: 302 },
+              ],
+            },
+          }),
+          existsFn: (url) => (url === 'http://www.example.com/feed' ? { id: 1 } : undefined),
+          parser: createMockParser(undefined),
+        })
+
+        expect(await findCanonical(value, options)).toBe(expected)
+      })
+
       it('should return the HTTPS form of the URL an HTTPS input URL redirects to temporarily over HTTP', async () => {
         const value = 'https://example.com/feed/'
         const expected = 'https://feeds.example.org/blog'
@@ -1677,6 +1730,8 @@ describe('findCanonical', () => {
           'http://example.com/feed#latest',
           'https://example.com/feed',
           'https://cdn.example.com/p?id=5&b=1',
+          'https://cdn.example.com/p',
+          'https://cdn.example.com/p?b=1&id=5',
         ]
         const body = '<feed></feed>'
         const fetchCalls: Array<string> = []
@@ -2463,6 +2518,48 @@ describe('findCanonical', () => {
 
           expect(await findCanonical(value, options)).toBe(expected)
         })
+      })
+
+      describe('http redirecting temporarily to https www with a trailing slash', () => {
+        const entryUrls: Array<string> = [
+          'http://example.com/feed',
+          'http://www.example.com/feed',
+          'http://www.example.com/feed/',
+          'https://www.example.com/feed',
+          'https://www.example.com/feed/',
+        ]
+
+        it.each(entryUrls)(
+          'should resolve %s to the https www URL with no slash',
+          async (value) => {
+            const expected = 'https://www.example.com/feed'
+            const url = 'https://www.example.com/feed/'
+            const options = toOptions({
+              fetchFn: createMockFetch({
+                'http://example.com/feed': {
+                  body,
+                  url,
+                  redirects: [{ url: 'http://example.com/feed', status: 302 }],
+                },
+                'http://www.example.com/feed': {
+                  body,
+                  url,
+                  redirects: [{ url: 'http://www.example.com/feed', status: 302 }],
+                },
+                'http://www.example.com/feed/': {
+                  body,
+                  url,
+                  redirects: [{ url: 'http://www.example.com/feed/', status: 302 }],
+                },
+                'https://www.example.com/feed': { body },
+                'https://www.example.com/feed/': { body },
+              }),
+              parser: createMockParser(undefined),
+            })
+
+            expect(await findCanonical(value, options)).toBe(expected)
+          },
+        )
       })
 
       describe('http serving the feed and https redirecting to www', () => {
